@@ -51,7 +51,7 @@ if [ "$BUILD" = 1 ]; then
   fi
   APP="$TARGET/release/bundle/macos/fourfour.app"
 fi
-BIN="$APP/Contents/MacOS/fourfour"
+BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist" 2>/dev/null || echo fourfour)"
 if [ "$DRY" = 0 ] && [ ! -x "$BIN" ]; then
   say "no app binary at $BIN (pass --app or --build)"
   exit 1
@@ -83,8 +83,8 @@ app_run() {
   local data="$home/Library/Application Support/com.pioneer.test-ui"
   rm -rf "$home"
   mkdir -p "$data"
-  cp -R "$FIXTURE/library" "$home/library"
-  printf '{"library_path":"%s"}\n' "$home/library/library.db" > "$data/config.json"
+  cp -R "$FIXTURE/library" "$home/fixture-library"
+  printf '{"library_path":"%s"}\n' "$home/fixture-library/library.db" > "$data/config.json"
   local log="$OUT/app-run-$n.jsonl"
   : > "$log"
   local env_args=(HOME="$home" FF_PERF_LOG="$log" FF_PERF_PROBE="$probe" FOURFOUR_MODELS_DIR="${FOURFOUR_MODELS_DIR:-$HOME/.cache/fourfour-models}" "$@")
