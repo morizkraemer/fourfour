@@ -40,3 +40,13 @@ Built on the recommendations for STATE "Waiting on Merlin" 1-3 (not overruled):
 - Drop targets name the action in one line: the strip, the docked board, and a small label next to the pointer over a sidebar stick row.
 - Kept from ui-sync-flow: the stick header (name, capacity, last sync, Sync, Eject). The rest of that branch is superseded.
 - Needs engine: per-playlist Keep updated off (`stick_set_keep_updated`, `kept_as_is` on `get_stick`; until then the switch stays on and is disabled), `last_sync` in `read_usb_state`, importing or copying a stick-only playlist. Plug in = sync is still a Sync button.
+
+## Round 3 built (2026-11-23, branch `stick-ui-r3`, lab card `stick-ui-r3`)
+After Merlin's Mac test of build 2148:
+- Keep updated is a checkbox on each playlist row of the stick view and in the opened playlist header; the "as of" date sits in the meta line, so the control never moves.
+- A stick counts as edited only when its effective contents differ from what was last synced (fingerprint), not after any click; off-then-on no longer says "Changes waiting".
+- Sidebar and picker show no dot for an idle stick; the top bar chip is a dot plus the stick name, the status is its tooltip.
+- Docked panel: one status line with Sync when something waits; capacity, Eject and details stay in the inspector.
+- Menu: "Remove from stick" / "Remove from playlist".
+- Tracks drag from the stick view onto All Tracks or a playlist; stick-only tracks are copied into `<library root>/From sticks/<artist>/` with cues and grid from the stick, known tracks are skipped.
+- Pinned sticks while unplugged: recommended no for the beta (needs the writer v2 stick id and an offline model).

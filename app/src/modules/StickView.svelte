@@ -461,7 +461,7 @@
     {/if}
     <div class="ff-stickview__list" data-stick-list>
       <div class="ff-stickview__th ff-stickview__row">
-        <span>Playlist</span><span>Tracks</span><span>Size</span><span>Keep updated</span><span></span><span></span>
+        <span>Playlist</span><span>Tracks</span><span>Size</span><span class="ff-stickview__th-keep">{embedded ? '' : 'Keep updated'}</span><span></span><span></span>
       </div>
       <button type="button" class="ff-stickview__row" data-stick-row="all" onclick={() => open({ kind: 'all' })}>
         <span class="ff-stickview__t">All tracks</span>
@@ -766,6 +766,9 @@
   }
   .ff-stickview__keeprow {
     display: inline-flex;
+  }
+  .ff-stickview__th-keep {
+    white-space: nowrap;
   }
   .ff-stickview__keepinput {
     position: absolute;
