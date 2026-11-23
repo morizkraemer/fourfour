@@ -1050,7 +1050,7 @@
 {/if}
 
 <DragGhost
-  visible={dnd.kind === 'tracks'}
+  visible={dnd.kind === 'tracks' && !library.volumes.includes(dnd.dragOriginSourceId ?? '')}
   label={dnd.ghostLabel}
   count={dnd.ghostCount}
   x={dnd.pointerX}

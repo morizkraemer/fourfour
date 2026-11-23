@@ -1,10 +1,12 @@
 <script>
-  import { ContextMenu, Icon } from '$ds';
+  import { ContextMenu, DragGhost, Icon } from '$ds';
   import '$ds/components/checkbox.css';
   import { nativeListener } from '$ds/components/nativeListener.js';
-  import { library, libraryTrackById } from '../stores/library.svelte.ts';
+  import { addTracksToPlaylist, library, libraryTrackById, loadState } from '../stores/library.svelte.ts';
   import { ui } from '../stores/ui.svelte.ts';
-  import { dnd, endDrag, stickTargetAt, updatePointer } from '../stores/dnd.svelte.ts';
+  import { dnd, endDrag, startTrackDrag, stickTargetAt, updatePointer, updateTrackDropTarget } from '../stores/dnd.svelte.ts';
+  import { importStickTracks } from '../services/tauri.svelte.ts';
+  import { stickImportNotice } from '../lib/stickImport.ts';
   import { dropFlash, cardKey, dropPlaylistsOnStick, hoveredStickDropLabel } from '../stores/organize-drop.svelte.ts';
   import {
     stickName,
@@ -17,8 +19,6 @@
     keepUpdatedSupported,
     keptAsIsSince,
     setKeepUpdated,
-    sticks,
-    stickSpace,
   } from '../stores/sticks.svelte.ts';
   import { playStickTrack } from '../stores/player.svelte.ts';
   import { formatBytes, isStickSyncBusy, statusOfStick, syncStick } from '../stores/stick-sync.svelte.ts';
@@ -64,7 +64,6 @@
     return library.activeVolume === volumePath ? library.usbPlaylists.filter((p) => !names.has(p.name)) : [];
   });
   const status = $derived(statusOfStick(volumePath));
-  const space = $derived(stickSpace(sticks.capacity[volumePath]));
   const canSwitch = $derived(keepUpdatedSupported(volumePath));
   const panelIsThisStick = $derived(
     ui.organize.expanded && ui.organize.target?.kind === 'usb' && ui.organize.target.id === volumePath
@@ -105,10 +104,19 @@
       return { kind: 'playlist', id: playlist.id, name: playlist.name, trackIds, count: trackIds.length };
     }
     const foreign = onlyOnStick.find((p) => p.id === openRow.id);
-    return foreign ? { kind: 'foreign', name: foreign.name, trackIds: [], count: foreign.track_count } : null;
+    return foreign ? { kind: 'foreign', id: foreign.id, name: foreign.name, trackIds: foreign.track_ids ?? [], count: foreign.track_count } : null;
   });
   const openedKeptSince = $derived(opened?.kind === 'playlist' ? keptAsIsSince(volumePath, opened.id) : null);
-  const openedTracks = $derived(opened ? opened.trackIds.map(libraryTrackById).filter(Boolean) : []);
+  const openedTracks = $derived.by(() => {
+    if (!opened) return [];
+    if (opened.kind !== 'foreign') return opened.trackIds.map(libraryTrackById).filter(Boolean);
+    const byId = new Map(library.usbTracks.map((t) => [t.id, t]));
+    return opened.trackIds
+      .map((id) => byId.get(id))
+      .filter(Boolean)
+      .map((t) => ({ id: -t.id, title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, usbPath: t.filePath }));
+  });
+  const dragOut = $derived(dnd.kind === 'tracks' && dnd.dragOriginSourceId === volumePath);
   const canReorder = $derived(opened?.kind === 'playlist' && canSwitch);
   const movingIds = $derived(reorder ? selected : null);
 
@@ -244,9 +252,34 @@
     return { index, top };
   }
 
+  function leftTheList(ev) {
+    const rect = tracksEl?.getBoundingClientRect();
+    return !rect || ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom;
+  }
+
+  async function dropOutside(playlistId, onLibrary) {
+    if (!opened || (playlistId === null && !onLibrary)) return;
+    const rows = openedTracks.filter((t) => selected.has(t.id));
+    if (rows.length === 0) return;
+    const playlist = playlistId === null ? null : library.playlists.find((p) => p.id === playlistId);
+    if (opened.kind === 'foreign') {
+      const report = await importStickTracks(volumePath, rows.map((t) => t.usbPath), playlist?.id ?? null);
+      if (report.imported > 0) await loadState();
+      notice = stickImportNotice(report, playlist?.name ?? null);
+      return;
+    }
+    if (!playlist) {
+      notice = rows.length === 1 ? 'Already in your library.' : 'All of these are already in your library.';
+      return;
+    }
+    const added = await addTracksToPlaylist(playlist.id, rows.map((t) => t.id));
+    notice = added > 0 ? `Added ${added === 1 ? '1 track' : `${added} tracks`} to ${playlist.name}.` : `Already in ${playlist.name}.`;
+  }
+
   function onTrackPointerDown(e, track) {
-    if (e.button !== 0 || !canReorder) return;
+    if (e.button !== 0 || !opened) return;
     let dragging = false;
+    let outside = false;
     function onMove(ev) {
       if (!dragging) {
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= DRAG_START_PX) return;
@@ -256,13 +289,32 @@
           anchorId = track.id;
         }
       }
-      reorder = { ...dropSlotAt(ev.clientY), x: ev.clientX, y: ev.clientY };
+      if (!outside && leftTheList(ev)) {
+        outside = true;
+        reorder = null;
+        const ids = selectedInOrder();
+        const label = ids.length === 1 ? `${track.artist} - ${track.title}` : `${ids.length} tracks`;
+        startTrackDrag(ids, label, null, volumePath, ev.clientX, ev.clientY);
+      }
+      if (outside) {
+        updatePointer(ev.clientX, ev.clientY);
+        updateTrackDropTarget(ev.clientX, ev.clientY);
+        return;
+      }
+      if (canReorder) reorder = { ...dropSlotAt(ev.clientY), x: ev.clientX, y: ev.clientY };
     }
     async function onUp() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       if (!dragging) return;
       swallowNextClick();
+      if (outside) {
+        const playlistId = dnd.dropPlaylistId ?? dnd.dropCardPlaylistId;
+        const onLibrary = dnd.dropLibrary;
+        endDrag();
+        await dropOutside(playlistId, onLibrary);
+        return;
+      }
       const slot = reorder;
       reorder = null;
       if (!slot || !opened) return;
@@ -334,8 +386,11 @@
     {/if}
     {#if opened.kind === 'foreign'}
       <p class="ff-stickview__hint" data-stick-foreign-note>
-        Made elsewhere. Sync never removes it.
+        Made elsewhere. Sync never removes it. Drag tracks onto All Tracks or a playlist to bring them into your library.
       </p>
+    {/if}
+    {#if opened.kind === 'foreign' && openedTracks.length === 0}
+      <p class="ff-stickview__hint">No tracks to show.</p>
     {:else}
       <div class="ff-stickview__tracks" class:ff-stickview__tracks--reordering={reorder} data-stick-tracks bind:this={tracksEl}>
         <div class="ff-stickview__th ff-stickview__trow">
@@ -368,7 +423,7 @@
         {/if}
         {#if opened.trackIds.length === 0}
           <p class="ff-stickview__hint">No tracks yet.</p>
-        {:else}
+        {:else if opened.kind !== 'foreign'}
           <p class="ff-stickview__foot" data-stick-edit-hint>
             {#if opened.kind === 'all'}
               Removing a track here takes it off the stick on the next sync. It stays in your library.
@@ -400,7 +455,6 @@
       <div class="ff-stickview__status" data-stick-panel-status={status.kind}>
         <StickDot tone={status.tone} label="" />
         <span class="ff-stickview__status-text">{status.kind === 'idle' ? 'In sync' : status.label}</span>
-        {#if space}<span class="ff-stickview__muted">{space.free} free</span>{/if}
         {#if status.kind === 'pending' || status.kind === 'error'}
           <button type="button" class="ff-stickview__syncbtn" disabled={isStickSyncBusy()} onclick={() => void syncStick(volumePath)}>Sync</button>
         {/if}
@@ -486,6 +540,8 @@
     </div>
   {/if}
 </section>
+
+<DragGhost visible={dragOut} label={dnd.ghostLabel} count={dnd.ghostCount} x={dnd.pointerX} y={dnd.pointerY} />
 
 {#if reorder}
   <div class="ff-stickview__ghost" data-stick-reorder-ghost style:left="{reorder.x + 14}px" style:top="{reorder.y + 14}px">
