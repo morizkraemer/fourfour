@@ -366,8 +366,7 @@
         <span class="ff-stickview__sep">/</span>
         <span class="ff-stickview__plname">{opened.name}</span>
         <span class="ff-stickview__plmeta" data-keep-note>
-          {opened.count} {opened.count === 1 ? 'track' : 'tracks'}{opened.kind === 'foreign' ? '' : ` · ${sizeOf(opened.trackIds)}`}{#if openedKeptSince}
-            · as of {shortDate(openedKeptSince)}{/if}
+          {opened.count} {opened.count === 1 ? 'track' : 'tracks'}{opened.kind === 'foreign' ? '' : ` · ${sizeOf(opened.trackIds)}`}{openedKeptSince ? ` · as of ${shortDate(openedKeptSince)}` : ''}
         </span>
       </div>
       {#if opened.kind === 'playlist' && canSwitch}
