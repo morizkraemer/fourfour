@@ -1,7 +1,9 @@
 use std::path::Path;
 
 use pioneer_library::sticks;
+use pioneer_library::rekordbox::{self, StickImportReport};
 use pioneer_library::{LocalLibrary, StickContents, StickReport, SyncTarget, UsbSyncPlan, VolumeCapacity};
+use tauri::Manager;
 use serde::Serialize;
 use tauri::State;
 
@@ -179,6 +181,37 @@ pub fn stick_set_playlist_tracks(
     busy: State<'_, BusySticks>,
 ) -> Result<(usize, StickContents), CommandError> {
     edit_stick(&path, &state, &busy, |lib, id| lib.keep_stick_playlist(id, playlist_id, &track_ids))
+}
+
+/// Where copies of stick tracks go: the folder the library's tracks share, else the user's Music folder.
+fn import_destination(lib: &LocalLibrary, app: &tauri::AppHandle) -> anyhow::Result<std::path::PathBuf> {
+    let tracks = lib.get_all_tracks()?;
+    let paths: Vec<String> = tracks.iter().map(|t| t.source_path.to_string_lossy().into_owned()).collect();
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let root = rekordbox::detect_common_root(&refs);
+    if !root.is_empty() && Path::new(&root).is_dir() {
+        return Ok(Path::new(&root).join("From sticks"));
+    }
+    let music = app.path().audio_dir().or_else(|_| app.path().home_dir())?;
+    Ok(music.join("fourfour").join("From sticks"))
+}
+
+/// Copies tracks from the stick at `path` into the library (see `LocalLibrary::import_stick_tracks`).
+#[tauri::command(async)]
+pub fn import_stick_tracks(
+    path: String,
+    usb_paths: Vec<String>,
+    playlist_id: Option<i64>,
+    app: tauri::AppHandle,
+    state: State<'_, SharedLibrary>,
+    busy: State<'_, BusySticks>,
+) -> Result<StickImportReport, CommandError> {
+    let root = Path::new(&path);
+    let _busy = busy.acquire(root)?;
+    let source = rekordbox::load_usb(root).map_err(|e| CommandError::from_anyhow_chain(e).with_path(&path).for_stick())?;
+    let lib = state.lock().map_err(|e| e.to_string())?;
+    let dest = import_destination(&lib, &app).map_err(CommandError::from_anyhow)?;
+    lib.import_stick_tracks(&source, &usb_paths, &dest, playlist_id, &|_| {}).map_err(CommandError::from_anyhow)
 }
 
 #[tauri::command(async)]
