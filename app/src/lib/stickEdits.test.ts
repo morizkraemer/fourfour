@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveTracks, playlistTracksOnStick, sameOrder, stickSelection, withoutTracks } from './stickEdits.ts';
+import { moveTracks, playlistTracksOnStick, sameOrder, stickFingerprint, stickSelection, withoutTracks } from './stickEdits.ts';
 
 describe('edits to a playlist on a stick', () => {
   it('removes tracks and keeps the order of the rest', () => {
@@ -51,5 +51,32 @@ describe('what the next sync writes', () => {
     expect(stickSelection(undefined)).toEqual({ kind: 'playlists', playlist_ids: [], track_ids: [], kept: [] });
     expect(stickSelection({ track_ids: [1], playlist_ids: [2] }).kept).toEqual([]);
     expect(stickSelection({ track_ids: [], playlist_ids: [7], kept_as_is: [{ playlist_id: 7 }] }).kept).toEqual([]);
+  });
+});
+
+describe('stickFingerprint', () => {
+  const lib = (id: number) => ({ 1: [5, 6, 7], 2: [8, 9] } as Record<number, number[]>)[id];
+
+  it('is the same after Keep updated goes off and on again with nothing else changed', () => {
+    const following = stickFingerprint({ track_ids: [3, 1], playlist_ids: [1, 2], kept_as_is: [] }, lib);
+    const keptCopy = stickFingerprint(
+      { track_ids: [1, 3], playlist_ids: [1, 2], kept_as_is: [{ playlist_id: 1, track_ids: [5, 6, 7] }] },
+      lib
+    );
+    expect(keptCopy).toBe(following);
+  });
+
+  it('changes when a kept playlist is reordered or a track is removed', () => {
+    const base = stickFingerprint({ track_ids: [], playlist_ids: [1], kept_as_is: [] }, lib);
+    const reordered = stickFingerprint({ track_ids: [], playlist_ids: [1], kept_as_is: [{ playlist_id: 1, track_ids: [7, 5, 6] }] }, lib);
+    const shorter = stickFingerprint({ track_ids: [], playlist_ids: [1], kept_as_is: [{ playlist_id: 1, track_ids: [5, 6] }] }, lib);
+    expect(reordered).not.toBe(base);
+    expect(shorter).not.toBe(base);
+  });
+
+  it('changes when the library playlist a following list tracks changes', () => {
+    const before = stickFingerprint({ track_ids: [], playlist_ids: [2], kept_as_is: [] }, lib);
+    const after = stickFingerprint({ track_ids: [], playlist_ids: [2], kept_as_is: [] }, () => [8, 9, 10]);
+    expect(after).not.toBe(before);
   });
 });
