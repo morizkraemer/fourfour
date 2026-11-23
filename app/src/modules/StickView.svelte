@@ -89,7 +89,16 @@
 
   function rowNote(playlistId) {
     const since = keptAsIsSince(volumePath, playlistId);
-    return since ? `as of ${shortDate(since)}` : '';
+    if (since) return `as of ${shortDate(since)}`;
+    if (!canSwitch) return 'follows your library';
+    if (status.kind === 'syncing') return 'updating';
+    return status.kind === 'idle' ? 'up to date' : 'waiting to sync';
+  }
+
+  function keepTitle(on, playlistId) {
+    if (on) return 'Keep updated: follows your library on every sync. Uncheck to keep it as it is on the stick.';
+    const since = keptAsIsSince(volumePath, playlistId);
+    return `Kept as it is on the stick since ${shortDate(since)}. Check to follow your library again.`;
   }
 
   const opened = $derived.by(() => {
@@ -327,12 +336,18 @@
   }
 </script>
 
+{#snippet checkGlyph()}
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <polyline points="2,5.5 4.2,7.5 8,2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+{/snippet}
+
 {#snippet keepBox(playlistId, on, cls)}
   <label
     class="ff-checkbox {cls}"
     class:ff-checkbox--on={on}
     data-keep-updated={playlistId}
-    title={on ? 'Follows your library. Uncheck to keep it as it is on the stick' : 'Kept as it is on the stick. Check to follow your library again'}
+    title={keepTitle(on, playlistId)}
     {@attach nativeListener('click', (e) => e.stopPropagation())}
   >
     <input
@@ -345,13 +360,7 @@
         void setKeepUpdated(volumePath, playlistId, !on);
       }}
     />
-    <span class="ff-checkbox__box">
-      <span class="ff-checkbox__icon">
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-          <polyline points="2,5.5 4.2,7.5 8,2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </span>
-    </span>
+    <span class="ff-checkbox__box"><span class="ff-checkbox__icon">{@render checkGlyph()}</span></span>
     {#if cls === 'ff-stickview__keep'}<span class="ff-checkbox__label">Keep updated</span>{/if}
   </label>
 {/snippet}
@@ -461,14 +470,21 @@
     {/if}
     <div class="ff-stickview__list" data-stick-list>
       <div class="ff-stickview__th ff-stickview__row">
-        <span>Playlist</span><span>Tracks</span><span>Size</span><span class="ff-stickview__th-keep">{embedded ? '' : 'Keep updated'}</span><span></span><span></span>
+        <span class="ff-stickview__th-keep" title="Checked playlists follow your library on every sync">Keep updated</span>
+        <span>Tracks</span><span>Size</span><span>Status</span><span></span>
       </div>
-      <button type="button" class="ff-stickview__row" data-stick-row="all" onclick={() => open({ kind: 'all' })}>
+      <button
+        type="button"
+        class="ff-stickview__row"
+        data-stick-row="all"
+        title="Tracks dropped on the stick outside any playlist. Always written."
+        onclick={() => open({ kind: 'all' })}
+      >
+        <span></span>
         <span class="ff-stickview__t">All tracks</span>
         <span class="ff-stickview__num">{allIds.length}</span>
         <span class="ff-stickview__num">{sizeOf(allIds)}</span>
-        <span></span>
-        <span class="ff-stickview__muted">tracks dropped on the stick</span>
+        <span class="ff-stickview__muted">dropped on the stick</span>
         <span></span>
       </button>
       {#each playlists as pl (pl.id)}
@@ -485,17 +501,19 @@
           onkeydown={(e) => e.key === 'Enter' && open({ kind: 'playlist', id: pl.id })}
           oncontextmenu={(e) => openPlaylistMenu(e, pl)}
         >
-          <span class="ff-stickview__t">{pl.name}</span>
-          <span class="ff-stickview__num">{trackIds.length}</span>
-          <span class="ff-stickview__num">{sizeOf(trackIds)}</span>
-          <span>
+          <span class="ff-stickview__keepcell">
             {#if canSwitch}
               {@render keepBox(pl.id, !keptAsIsSince(volumePath, pl.id), 'ff-stickview__keeprow')}
             {:else}
-              <span class="ff-stickview__synced" data-synced-mark>Follows your library</span>
+              <span class="ff-checkbox ff-checkbox--on ff-stickview__keeprow ff-stickview__keeprow--fixed" data-synced-mark title="Always follows your library">
+                <span class="ff-checkbox__box"><span class="ff-checkbox__icon">{@render checkGlyph()}</span></span>
+              </span>
             {/if}
           </span>
-          <span class="ff-stickview__muted">{rowNote(pl.id)}</span>
+          <span class="ff-stickview__t">{pl.name}</span>
+          <span class="ff-stickview__num">{trackIds.length}</span>
+          <span class="ff-stickview__num">{sizeOf(trackIds)}</span>
+          <span class="ff-stickview__muted" data-row-note>{rowNote(pl.id)}</span>
           <button
             type="button"
             class="ff-stickview__x"
@@ -527,10 +545,10 @@
             data-stick-row="foreign"
             onclick={() => open({ kind: 'foreign', id: pl.id })}
           >
+            <span></span>
             <span class="ff-stickview__t">{pl.name}</span>
             <span class="ff-stickview__num">{pl.track_count}</span>
             <span class="ff-stickview__num">-</span>
-            <span></span>
             <span class="ff-stickview__muted">made elsewhere</span>
             <span></span>
           </button>
@@ -597,9 +615,9 @@
   }
   .ff-stickview__row {
     display: grid;
-    grid-template-columns: minmax(160px, 1.8fr) 64px 80px 90px minmax(120px, 1fr) 28px;
+    grid-template-columns: 14px minmax(160px, 1.8fr) 64px 80px minmax(120px, 1fr) 28px;
     align-items: center;
-    gap: var(--ff-space-4);
+    gap: var(--ff-space-5);
     height: 34px;
     padding: 0 var(--ff-stickview-gutter);
     border: none;
@@ -614,14 +632,32 @@
   }
   .ff-stickview__th,
   .ff-stickview__th:hover {
-    height: 32px;
+    height: 28px;
     background: transparent;
     cursor: default;
     color: var(--ff-faint);
-    font-size: var(--ff-type-label);
-    letter-spacing: 0.09em;
+    font-family: var(--ff-font-mono);
+    font-size: var(--ff-type-label-sm);
+    font-weight: 500;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     border-bottom: 1px solid var(--ff-border);
+  }
+  .ff-stickview__th > span {
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .ff-stickview__th-keep {
+    grid-column: 1 / 3;
+  }
+  .ff-stickview__keepcell,
+  .ff-stickview__keeprow {
+    display: inline-flex;
+    align-items: center;
+  }
+  .ff-stickview__keeprow--fixed {
+    cursor: default;
+    opacity: 0.55;
   }
   .ff-stickview__t {
     overflow: hidden;
@@ -658,21 +694,6 @@
     color: var(--ff-faint);
     font-size: var(--ff-type-small);
   }
-  .ff-stickview__synced {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ff-space-2);
-    font-size: var(--ff-type-small);
-  }
-  .ff-stickview__synced svg {
-    width: 13px;
-    height: 13px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
   .ff-stickview__x {
     display: inline-flex;
     align-items: center;
@@ -702,11 +723,15 @@
     justify-content: space-between;
     padding: var(--ff-space-6) var(--ff-stickview-gutter) var(--ff-space-3);
     color: var(--ff-muted);
-    font-size: var(--ff-type-label);
-    letter-spacing: 0.09em;
+    font-family: var(--ff-font-mono);
+    font-size: var(--ff-type-label-sm);
+    font-weight: 500;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   .ff-stickview__group-note {
+    font-family: var(--ff-font);
+    font-weight: 400;
     letter-spacing: 0;
     text-transform: none;
     font-size: var(--ff-type-small);
@@ -762,12 +787,6 @@
     flex: none;
     color: var(--ff-text);
     font-size: var(--ff-type-compact);
-    white-space: nowrap;
-  }
-  .ff-stickview__keeprow {
-    display: inline-flex;
-  }
-  .ff-stickview__th-keep {
     white-space: nowrap;
   }
   .ff-stickview__keepinput {
@@ -887,10 +906,24 @@
   }
   @container (max-width: 640px) {
     .ff-stickview__row {
-      grid-template-columns: minmax(120px, 1fr) 52px 80px 28px;
+      grid-template-columns: 14px minmax(90px, 1fr) 44px minmax(110px, 1fr) 28px;
     }
-    .ff-stickview__row > :nth-child(3),
-    .ff-stickview__row > :nth-child(5) {
+    .ff-stickview__row > :nth-child(4) {
+      display: none;
+    }
+    .ff-stickview__th > :nth-child(4) {
+      display: block;
+    }
+    .ff-stickview__th > :nth-child(3) {
+      display: none;
+    }
+  }
+  @container (max-width: 330px) {
+    .ff-stickview__row {
+      grid-template-columns: 14px minmax(90px, 1fr) 44px 28px;
+    }
+    .ff-stickview__row > :nth-child(5),
+    .ff-stickview__th > :nth-child(4) {
       display: none;
     }
   }
