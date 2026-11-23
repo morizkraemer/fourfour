@@ -50,3 +50,14 @@ After Merlin's Mac test of build 2148:
 - Menu: "Remove from stick" / "Remove from playlist".
 - Tracks drag from the stick view onto All Tracks or a playlist; stick-only tracks are copied into `<library root>/From sticks/<artist>/` with cues and grid from the stick, known tracks are skipped.
 - Pinned sticks while unplugged: recommended no for the beta (needs the writer v2 stick id and an offline model).
+
+## Round 3 review (2026-11-23, Merlin on lab card `stick-ui-r3`)
+Decided (kept as built): top bar dot plus stick name with the status as tooltip; short menu labels (Remove from stick / Remove from playlist); no pinned sticks for the beta; import copies stick-only audio into `From sticks/`.
+Not right yet: the Keep updated column ("should probably be the first column from the left", intuitiveness to be researched first); the docked panel's wrapping column header and awkward layout.
+
+## Round 4 built (2026-11-23, branch `stick-ui-r4`, lab card `stick-ui-r4`)
+Research: docs/research/sync-selection-patterns-2026-11-23.md. A left checkbox is what every sync picker uses (Finder, Dropbox, Lightroom, Engine DJ); confusion comes from the box being the only signal, so intent and state are separated.
+- Keep updated is the first column of the stick list: a checkbox left of each playlist name, column header "Keep updated". All tracks and stick-only rows have no box.
+- State is text at the row end under "Status": "up to date", "waiting to sync", "updating", or "as of Nov 12" when the box is off. Tooltips on the box say what checking and unchecking do. Taking a playlist off stays the row-end x, so unchecking never removes anything.
+- The opened playlist header keeps its checkbox and date from round 3.
+- Stick list header uses the app's column header style (mono, small caps, 28px), never wraps; the docked panel drops Size below 640px and Status below 330px.
