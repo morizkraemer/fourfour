@@ -55,7 +55,7 @@ async function shot(page: Page, name: string, target?: Locator) {
   await (target ?? page).screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
-test('stick on the left: info in the inspector, playlists with Synced mark, stick-only group', async ({ smoke: { page } }) => {
+test('stick on the left: info in the inspector, playlists with the Keep updated box, stick-only group', async ({ smoke: { page } }) => {
   await withSticks(page);
   await openStick(page, SANDISK);
   await expect(page.locator('[data-stick-header]')).toHaveCount(0);
