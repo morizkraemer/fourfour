@@ -34,7 +34,7 @@
 
   const DRAG_START_PX = 5;
   const KEEP_VARIANT = typeof location === 'undefined' ? null : keepVariantFrom(location.search);
-  const LAYOUT = typeof location === 'undefined' ? null : stickLayoutFrom(location.search);
+  const LAYOUT = typeof location === 'undefined' ? 2 : stickLayoutFrom(location.search);
   const KEPT_NOTICE_START = 'This playlist now stays as it is on the stick. Your library did not change.';
   const FOLLOW_AGAIN = {
     box: 'Turn Keep updated on to follow it again.',

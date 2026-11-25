@@ -45,10 +45,10 @@ describe('stickLayoutFrom', () => {
     expect(stickLayoutFrom('?exp=stick-layout:2')).toBe(2);
   });
 
-  it('is off without the flag or with another value', () => {
-    expect(stickLayoutFrom('')).toBeNull();
-    expect(stickLayoutFrom('?exp=stick-layout:3')).toBeNull();
-    expect(stickLayoutFrom('?exp=stick-keep:a')).toBeNull();
+  it('defaults to layout 2 without the flag or with another value', () => {
+    expect(stickLayoutFrom('')).toBe(2);
+    expect(stickLayoutFrom('?exp=stick-layout:3')).toBe(2);
+    expect(stickLayoutFrom('?exp=stick-keep:a')).toBe(2);
   });
 });
 

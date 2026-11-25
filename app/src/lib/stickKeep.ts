@@ -23,10 +23,9 @@ export function playlistsWaiting(following: FollowingPlaylist[], addedTrackIds: 
 
 export type StickLayout = 1 | 2;
 
-export function stickLayoutFrom(search: string): StickLayout | null {
+export function stickLayoutFrom(search: string): StickLayout {
   const [name, value] = (new URLSearchParams(search).get('exp') ?? '').split(':');
-  if (name !== 'stick-layout') return null;
-  return value === '1' ? 1 : value === '2' ? 2 : null;
+  return name === 'stick-layout' && value === '1' ? 1 : 2;
 }
 
 const LOW_SPACE_FREE_SHARE = 0.1;
