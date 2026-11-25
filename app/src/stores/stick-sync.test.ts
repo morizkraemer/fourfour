@@ -299,6 +299,15 @@ describe('auto sync', () => {
     expect(stick.asks.acknowledgedIds('abc')).toEqual([9]);
     expect(stick.asks.stickHeld.byPath[STICK]).toBeUndefined();
   });
+
+  it('keeps a declined playlist out of the target right after Not now', async () => {
+    const stick = await fresh(true);
+    stick.asks.setStickHeld(STICK, { ids: [9], names: ['Late'], excluded: [9] });
+    await stick.answerHeldAsk(STICK, false);
+    expect(stick.stickSyncTarget(STICK).selection).toMatchObject({ excluded: [9] });
+    const planCall = calls.filter((c) => c.command === 'plan_usb_sync').at(-1);
+    expect(planCall?.args.target.selection.excluded).toEqual([9]);
+  });
 });
 
 describe('fresh stick setup', () => {

@@ -43,7 +43,7 @@ export interface SmokeWindow {
 export interface SmokeStick {
   total: number;
   free: number;
-  contents: { stick_id: string; track_ids: number[]; playlist_ids: number[]; kept_as_is?: { playlist_id: number; as_of: string; track_ids: number[] }[] };
+  contents: { stick_id: string | null; track_ids: number[]; playlist_ids: number[]; kept_as_is?: { playlist_id: number; as_of: string; track_ids: number[] }[] };
   written: number[];
   foreign: number;
   playlists: { id: number; name: string; track_count: number; track_ids?: number[] }[];
@@ -154,6 +154,10 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
           },
         }
       : {};
+  if (localStorage.getItem('smoke.sticks') === '1' && !localStorage.getItem('fourfour.sticks.asks')) {
+    const known = { auto: false, acknowledged: Array.from({ length: 30 }, (_, i) => i + 1), declined: [] };
+    localStorage.setItem('fourfour.sticks.asks', JSON.stringify({ 'stick-a': known, 'stick-b': known, 'stick-c': known }));
+  }
   let lastBackup: unknown = null;
   const relocated = new Set<number>();
   let lastRelocation: unknown = null;
@@ -299,6 +303,7 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
 
   function editStick(path: string, edit: (stick: SmokeStick) => number) {
     const stick = stickAt(path);
+    stick.contents.stick_id ??= `stick-${path.split('/').pop()}`;
     const changed = edit(stick);
     return [changed, stickContents(stick)];
   }
@@ -316,12 +321,18 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
     return before - kept.length;
   }
 
-  type SmokeSelection = { playlist_ids: number[]; track_ids: number[]; kept?: { playlist_id: number; track_ids: number[] }[] };
+  type SmokeSelection = { playlist_ids: number[]; track_ids: number[]; kept?: { playlist_id: number; track_ids: number[] }[]; excluded?: number[] };
 
   function wantedIds(selection: SmokeSelection) {
     const wanted = new Set<number>(selection.track_ids);
+    const chain = (p: { id: number; parent_id?: number }) => {
+      const ids = [p.id];
+      for (let up = p.parent_id ?? 0; up !== 0; up = playlists.find((x) => x.id === up)?.parent_id ?? 0) ids.push(up);
+      return ids;
+    };
     for (const p of playlists) {
-      if (!selection.playlist_ids.includes(p.id)) continue;
+      if (!chain(p).some((id) => selection.playlist_ids.includes(id))) continue;
+      if (!selection.playlist_ids.includes(p.id) && selection.excluded?.includes(p.id)) continue;
       const own = selection.kept?.find((k) => k.playlist_id === p.id)?.track_ids;
       (own ?? p.track_ids).forEach((id) => wanted.add(id));
     }

@@ -214,7 +214,9 @@ export async function answerHeldAsk(volumePath: string, add: boolean) {
   if (!stickId || !held) return;
   if (add) acknowledge(stickId, held.ids);
   else decline(stickId, held.ids);
-  delete stickHeld.byPath[volumePath];
+  const excluded = add ? held.excluded.filter((id) => !held.ids.includes(id)) : held.excluded;
+  stickHeld.byPath[volumePath] = { ids: [], names: [], excluded };
+  if (excluded.length === 0) delete stickHeld.byPath[volumePath];
   askedPlans.delete(volumePath);
   await checkStickPending(volumePath);
 }
