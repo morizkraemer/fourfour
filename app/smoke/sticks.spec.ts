@@ -407,3 +407,92 @@ async function dragTo(page: Page, from: Locator, to: Locator) {
   await expect(to).toHaveClass(/drag-over/);
   await page.mouse.up();
 }
+
+async function withConcept(page: Page, letter: 'a' | 'b' | 'c') {
+  await withSticks(page);
+  await page.goto(`/?exp=stick-keep:${letter}`);
+  await page.locator('[data-track-row]').first().waitFor();
+  await openStick(page, SANDISK);
+}
+
+const menuItem = (page: Page, label: string) => page.locator('.ff-menu__item').filter({ hasText: label });
+const section = (page: Page, key: 'kept' | 'copied') => view(page).locator(`[data-keep-section="${key}"]`);
+
+test('concept A: two sections, a playlist moves by row menu and by drag, nothing leaves the stick', async ({ smoke }) => {
+  const { page } = smoke;
+  await withConcept(page, 'a');
+  await expect(view(page).locator('[data-keep-updated]')).toHaveCount(0);
+  const kept = section(page, 'kept').locator('[data-stick-row="playlist"]');
+  const copied = section(page, 'copied').locator('[data-stick-row="playlist"]');
+  const total = await kept.count();
+  await expect(copied).toHaveCount(0);
+  await kept.filter({ hasText: 'Peak Time' }).click({ button: 'right' });
+  await menuItem(page, 'Move to Copied once').click();
+  await expect(copied).toHaveCount(1);
+  await expect(copied.first()).toContainText('Peak Time');
+  await expect(copied.first()).toContainText('as of');
+  await expect(kept).toHaveCount(total - 1);
+  expect(await smoke.invokes('stick_set_keep_updated')).toEqual([{ path: SANDISK, playlistId: 1, keepUpdated: false }]);
+  await drag(page, copied.first(), () => section(page, 'kept').locator('.ff-stickview__group'));
+  await expect(copied).toHaveCount(0);
+  await expect(kept).toHaveCount(total);
+  expect((await smoke.invokes('stick_set_keep_updated')).at(-1)).toEqual({ path: SANDISK, playlistId: 1, keepUpdated: true });
+  expect(await smoke.invokes('stick_remove_playlists')).toEqual([]);
+  await expect(page.locator('[data-stick-playlist-header]')).toHaveCount(0);
+});
+
+test('concept B: Auto-update switch on the row, off shows the date, the x still takes it off', async ({ smoke }) => {
+  const { page } = smoke;
+  await withConcept(page, 'b');
+  const row = listRow(page, 'Peak Time');
+  const auto = row.getByRole('switch', { name: 'Auto-update' });
+  await expect(auto).toHaveAttribute('aria-checked', 'true');
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-checked', 'false');
+  await expect(row).toContainText('as of');
+  expect(await smoke.invokes('stick_set_keep_updated')).toEqual([{ path: SANDISK, playlistId: 1, keepUpdated: false }]);
+  expect(await smoke.invokes('stick_remove_playlists')).toEqual([]);
+  await expect(page.locator('[data-stick-playlist-header]')).toHaveCount(0);
+  await row.hover();
+  await row.getByRole('button', { name: 'Take Peak Time off this stick' }).click();
+  await expect(listRow(page, 'Peak Time')).toHaveCount(0);
+});
+
+test('concept C: the status opens a two-way choice, also in the opened playlist', async ({ smoke }) => {
+  const { page } = smoke;
+  await withConcept(page, 'c');
+  const row = listRow(page, 'Peak Time');
+  await row.locator('[data-keep-mode]').click();
+  await menuItem(page, 'Copied once').click();
+  await expect(row).toContainText('as of');
+  expect(await smoke.invokes('stick_set_keep_updated')).toEqual([{ path: SANDISK, playlistId: 1, keepUpdated: false }]);
+  expect(await smoke.invokes('stick_remove_playlists')).toEqual([]);
+  await row.click();
+  const head = page.locator('[data-stick-playlist-header]');
+  await expect(head.locator('[data-keep-mode]')).toContainText('Copied once');
+  await head.locator('[data-keep-mode]').click();
+  await menuItem(page, 'Kept up to date').click();
+  await expect(head.locator('[data-keep-mode]')).toContainText('Kept up to date');
+  await expect(head.locator('[data-keep-note]')).not.toContainText('as of');
+});
+
+test('concepts in a narrow docked panel: the row-end x stays clickable', async ({ smoke }) => {
+  const { page } = smoke;
+  await withSticks(page);
+  await page.evaluate(() => localStorage.setItem('fourfour.organize.width', '260'));
+  for (const letter of ['a', 'b', 'c']) {
+    await page.goto(`/?exp=stick-keep:${letter}`);
+    await page.locator('[data-track-row]').first().waitFor();
+    await stickRow(page, SANDISK).hover();
+    await stickRow(page, SANDISK).locator('.ff-sbrow__action').click();
+    const panel = page.locator('.ff-organize--expanded');
+    const rows = panel.locator('[data-stick-row="playlist"]');
+    await expect(rows.first()).toBeVisible();
+    const before = await rows.count();
+    expect(await panel.locator('[data-stick-list]').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await rows.first().hover();
+    await rows.first().locator('.ff-stickview__x').click();
+    await expect(rows).toHaveCount(before - 1);
+    await page.keyboard.press('Shift+Tab');
+  }
+});

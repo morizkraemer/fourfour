@@ -361,6 +361,7 @@ for (const [letter, variant] of CONCEPTS) {
     });
 
     test('changing a playlist', async ({ page }) => {
+      await settled(page, INTENSO, 'pending');
       await openStick(page, INTENSO);
       const row = view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Pudel, Friday' });
       if (variant === 'sections') {

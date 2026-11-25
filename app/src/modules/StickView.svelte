@@ -38,7 +38,7 @@
     box: 'Turn Keep updated on to follow it again.',
     sections: 'Move it back to Kept up to date to follow it again.',
     switch: 'Turn Auto-update on to follow it again.',
-    menu: 'Choose Keep up to date to follow it again.',
+    menu: 'Choose Kept up to date to follow it again.',
   };
   const SECTIONS = [
     { key: 'kept', title: 'Kept up to date', note: 'Follows your library on every sync', empty: 'None. Drag a playlist here to make it follow your library.' },
@@ -116,6 +116,10 @@
     if (!canSwitch) return 'follows your library';
     if (status.kind === 'idle' || !waiting.has(playlistId)) return 'up to date';
     return status.kind === 'syncing' ? 'updating' : 'waiting to sync';
+  }
+
+  function rowWaits(playlistId) {
+    return canSwitch && status.kind !== 'idle' && !keptAsIsSince(volumePath, playlistId) && waiting.has(playlistId);
   }
 
   function keep(playlistId, on) {
@@ -458,6 +462,7 @@
     type="button"
     class="ff-stickview__mode"
     class:ff-stickview__mode--on={on}
+    class:ff-stickview__mode--waits={playlistId !== opened?.id && rowWaits(playlistId)}
     data-keep-mode={playlistId}
     aria-haspopup="menu"
     title={on ? 'Kept up to date: follows your library on every sync. Click to change.' : 'Copied once: stays as it is on the stick. Click to change.'}
@@ -506,7 +511,7 @@
     {#if variant === 'menu'}
       <span class="ff-stickview__c-note">{@render modeButton(pl.id, on, rowNote(pl.id))}</span>
     {:else}
-      <span class="ff-stickview__muted ff-stickview__c-note" data-row-note>{rowNote(pl.id)}</span>
+      <span class="ff-stickview__muted ff-stickview__c-note" class:ff-stickview__waits={rowWaits(pl.id)} data-row-note>{rowNote(pl.id)}</span>
     {/if}
     {#if variant === 'switch'}{@render autoSwitch(pl.id, on)}{/if}
     <button
@@ -793,7 +798,7 @@
     grid-template-columns: minmax(160px, 1.8fr) 64px 80px minmax(150px, 1fr) 28px;
   }
   .ff-stickview__list--switch .ff-stickview__row {
-    grid-template-columns: minmax(140px, 1.8fr) 64px 80px minmax(110px, 1fr) 108px 28px;
+    grid-template-columns: minmax(140px, 1fr) 64px 80px 124px 108px 28px;
   }
   .ff-stickview__row:hover {
     background: var(--ff-hover);
@@ -806,6 +811,28 @@
   .ff-stickview__section--hot {
     background: var(--ff-hover);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  }
+  .ff-stickview__muted.ff-stickview__waits,
+  .ff-stickview__mode--waits {
+    color: var(--ff-text);
+  }
+  .ff-stickview__mode--waits .ff-stickview__mode-icon {
+    color: var(--ff-status-warn);
+  }
+  .ff-stickview__waits::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: var(--ff-space-3);
+    border-radius: 50%;
+    background: var(--ff-status-warn);
+    vertical-align: 1px;
+  }
+  .ff-stickview__list--sections .ff-stickview__group {
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: var(--ff-space-5);
   }
   .ff-stickview__hint--section {
     margin-top: var(--ff-space-2);
@@ -1154,7 +1181,7 @@
       grid-template-columns: minmax(90px, 1fr) 44px minmax(136px, 1fr) 28px;
     }
     .ff-stickview__list--switch .ff-stickview__row {
-      grid-template-columns: minmax(90px, 1fr) 44px minmax(96px, 1fr) 108px 28px;
+      grid-template-columns: minmax(90px, 1fr) 44px 112px 108px 28px;
     }
     .ff-stickview__c-size {
       display: none;
@@ -1162,9 +1189,9 @@
   }
   @container (max-width: 470px) {
     .ff-stickview__list--switch .ff-stickview__row {
-      grid-template-columns: minmax(90px, 1fr) 44px 108px 28px;
+      grid-template-columns: minmax(80px, 1fr) 112px 108px 28px;
     }
-    .ff-stickview__list--switch .ff-stickview__c-note {
+    .ff-stickview__list--switch .ff-stickview__c-tracks {
       display: none;
     }
   }
@@ -1176,19 +1203,47 @@
       display: none;
     }
     .ff-stickview__list--sections .ff-stickview__row {
-      grid-template-columns: minmax(70px, 1fr) 92px 28px;
+      position: relative;
+      grid-template-columns: minmax(70px, 1fr) 100px;
+      gap: var(--ff-space-4);
     }
     .ff-stickview__list--menu .ff-stickview__row {
-      grid-template-columns: minmax(70px, 1fr) 122px 28px;
+      position: relative;
+      grid-template-columns: minmax(70px, 1fr) 112px;
+      gap: var(--ff-space-4);
+    }
+    .ff-stickview__list--sections .ff-stickview__row:not(.ff-stickview__th) .ff-stickview__c-note,
+    .ff-stickview__list--menu .ff-stickview__mode {
+      font-size: var(--ff-type-small);
+    }
+    .ff-stickview__list--sections .ff-stickview__x,
+    .ff-stickview__list--menu .ff-stickview__x {
+      position: absolute;
+      right: var(--ff-space-3);
+      top: 6px;
+      background: var(--ff-elev-hi);
+    }
+    .ff-stickview__list--sections .ff-stickview__row > span:last-child:empty,
+    .ff-stickview__list--menu .ff-stickview__row > span:last-child:empty {
+      display: none;
     }
     .ff-stickview__list--sections .ff-stickview__c-tracks,
     .ff-stickview__list--menu .ff-stickview__c-tracks,
+    .ff-stickview__list--menu .ff-stickview__mode > :global(svg:last-child),
     .ff-stickview__list--sections .ff-stickview__group-note,
+    .ff-stickview__list--switch .ff-stickview__c-note,
     .ff-stickview__auto-label {
       display: none;
     }
+    .ff-stickview__list--menu .ff-stickview__mode {
+      margin-left: 0;
+      padding: 0;
+    }
     .ff-stickview__list--switch .ff-stickview__row {
       grid-template-columns: minmax(70px, 1fr) 44px 30px 28px;
+    }
+    .ff-stickview__list--switch .ff-stickview__c-tracks {
+      display: inline;
     }
   }
   @container (max-width: 460px) {
