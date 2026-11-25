@@ -104,6 +104,15 @@ export interface UsbPlaylistInfo {
   id: number;
   name: string;
   track_count: number;
+  track_ids?: number[];
+}
+
+export interface StickImportReport {
+  imported: number;
+  already_in_library: number;
+  added_to_playlist: number;
+  copied_bytes: number;
+  not_on_stick: number;
 }
 
 export interface UsbLastSync {
@@ -1108,6 +1117,16 @@ export async function getStick(path: string): Promise<StickContents> {
     lastTauriError = `get_stick fail: ${String(err)}`;
     if (!useBrowserMocks()) throw err;
     return mockStick(path);
+  }
+}
+
+export async function importStickTracks(path: string, usbPaths: string[], playlistId: number | null): Promise<StickImportReport> {
+  try {
+    return await invoke<StickImportReport>('import_stick_tracks', { path, usbPaths, playlistId });
+  } catch (err) {
+    lastTauriError = `import_stick_tracks fail: ${String(err)}`;
+    if (!useBrowserMocks()) throw err;
+    return { imported: 0, already_in_library: usbPaths.length, added_to_playlist: 0, copied_bytes: 0, not_on_stick: 0 };
   }
 }
 

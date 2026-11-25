@@ -14,6 +14,7 @@
     toggleStickProblem,
   } from '../stores/stick-sync.svelte.ts';
   import { syncAge } from '../lib/stickDrop.ts';
+  import { spaceIsLow } from '../lib/stickKeep.ts';
   import StickDot from './StickDot.svelte';
 
   let { volumePath } = $props();
@@ -98,7 +99,7 @@
       </div>
     </div>
 
-    <div class="ff-stickinspector__storage" data-stick-capacity>
+    <div class="ff-stickinspector__storage" class:ff-stickinspector__storage--low={spaceIsLow(sticks.capacity[volumePath])} data-stick-capacity>
       {#if space}
         <span class="ff-stickinspector__bar" aria-hidden="true"><i style:width="{space.usedPct}%"></i></span>
         <span class="ff-stickinspector__nums">{space.used} used of {space.total}</span>
@@ -186,6 +187,9 @@
     position: absolute;
     inset: 0 auto 0 0;
     background: var(--ff-text-mid);
+  }
+  .ff-stickinspector__storage--low .ff-stickinspector__bar i {
+    background: var(--ff-status-warn);
   }
   .ff-stickinspector__bar--progress i {
     background: var(--ff-status-warn);
