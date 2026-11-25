@@ -483,8 +483,12 @@
       onHeaderContextMenu={(e) => openSectionMenu(e, 'library')}
     >
       {#each sidebarData.library.rows as row}
+        {@const takesStickTracks = row.label === 'All Tracks'}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
+          class:ff-sidebar__drop-wrap={takesStickTracks}
+          class:drag-over={takesStickTracks && dnd.kind === 'tracks' && dnd.dropLibrary && library.volumes.includes(dnd.dragOriginSourceId ?? '')}
+          data-drop-library={takesStickTracks ? '' : undefined}
           oncontextmenu={(e) => openSourceMenu(e, row.label, row.label)}
         >
           <SidebarRow

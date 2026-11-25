@@ -11,13 +11,15 @@ import {
   type VolumeCapacity,
 } from '../services/tauri.svelte.ts';
 import { playlistTracksOnStick } from '../lib/stickEdits.ts';
+import { requestStickSetup } from './stick-asks.svelte.ts';
 
 const LEGACY_ALL_TRACKS_KEY = 'fourfour.sticks.allTracks';
 
 export const sticks = $state({
   byPath: {} as Record<string, StickContents>,
   capacity: {} as Record<string, VolumeCapacity | null>,
-  editedSinceSync: {} as Record<string, boolean>,
+  fingerprint: {} as Record<string, string>,
+  syncedFingerprint: {} as Record<string, string>,
   error: '' as string,
 });
 
@@ -49,12 +51,32 @@ function forgetLegacy(volumePath: string) {
   }
 }
 
+export function noteStickFingerprint(volumePath: string, fingerprint: string) {
+  sticks.fingerprint[volumePath] = fingerprint;
+  if (!(volumePath in sticks.syncedFingerprint)) sticks.syncedFingerprint[volumePath] = fingerprint;
+}
+
+export function markStickSynced(volumePath: string) {
+  const current = sticks.fingerprint[volumePath];
+  if (current !== undefined) sticks.syncedFingerprint[volumePath] = current;
+}
+
+export function stickEdited(volumePath: string): boolean {
+  const current = sticks.fingerprint[volumePath];
+  return current !== undefined && current !== sticks.syncedFingerprint[volumePath];
+}
+
 export function stickAllTrackIds(volumePath: string): number[] {
   return sticks.byPath[volumePath]?.track_ids ?? [];
 }
 
 export function stickPlaylistIds(volumePath: string): number[] {
   return sticks.byPath[volumePath]?.playlist_ids ?? [];
+}
+
+export function stickNeedsSetup(volumePath: string): boolean {
+  const contents = sticks.byPath[volumePath];
+  return !!contents && contents.stick_id == null;
 }
 
 export function stickName(volumePath: string): string {
@@ -112,7 +134,8 @@ export async function loadSticks(volumePaths: string[]): Promise<void> {
     unmounted.add(path);
     delete sticks.byPath[path];
     delete sticks.capacity[path];
-    delete sticks.editedSinceSync[path];
+    delete sticks.fingerprint[path];
+    delete sticks.syncedFingerprint[path];
   }
   await Promise.all(volumePaths.flatMap((path) => [loadStick(path), loadCapacity(path)]));
 }
@@ -121,7 +144,6 @@ async function edit(volumePath: string, run: () => Promise<[number, StickContent
   try {
     const [changed, contents] = await run();
     sticks.byPath[volumePath] = contents;
-    if (changed > 0) sticks.editedSinceSync[volumePath] = true;
     sticks.error = '';
     return changed;
   } catch (err) {
@@ -131,6 +153,10 @@ async function edit(volumePath: string, run: () => Promise<[number, StickContent
 }
 
 export function addTracksToStickAll(volumePath: string, trackIds: number[]): Promise<number> {
+  if (stickNeedsSetup(volumePath)) {
+    requestStickSetup(volumePath);
+    return Promise.resolve(0);
+  }
   return edit(volumePath, () => stickAddTracks(volumePath, trackIds));
 }
 
@@ -138,7 +164,11 @@ export function removeTracksFromStickAll(volumePath: string, trackIds: number[])
   return edit(volumePath, () => stickRemoveTracks(volumePath, trackIds));
 }
 
-export function addPlaylistsToStick(volumePath: string, playlistIds: number[]): Promise<number> {
+export function addPlaylistsToStick(volumePath: string, playlistIds: number[], setUp = false): Promise<number> {
+  if (!setUp && stickNeedsSetup(volumePath)) {
+    requestStickSetup(volumePath, playlistIds);
+    return Promise.resolve(0);
+  }
   return edit(volumePath, () => stickAddPlaylists(volumePath, playlistIds));
 }
 

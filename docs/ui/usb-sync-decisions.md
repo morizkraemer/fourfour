@@ -40,3 +40,73 @@ Built on the recommendations for STATE "Waiting on Merlin" 1-3 (not overruled):
 - Drop targets name the action in one line: the strip, the docked board, and a small label next to the pointer over a sidebar stick row.
 - Kept from ui-sync-flow: the stick header (name, capacity, last sync, Sync, Eject). The rest of that branch is superseded.
 - Needs engine: per-playlist Keep updated off (`stick_set_keep_updated`, `kept_as_is` on `get_stick`; until then the switch stays on and is disabled), `last_sync` in `read_usb_state`, importing or copying a stick-only playlist. Plug in = sync is still a Sync button.
+
+## Round 3 built (2026-11-23, branch `stick-ui-r3`, lab card `stick-ui-r3`)
+After Merlin's Mac test of build 2148:
+- Keep updated is a checkbox on each playlist row of the stick view and in the opened playlist header; the "as of" date sits in the meta line, so the control never moves.
+- A stick counts as edited only when its effective contents differ from what was last synced (fingerprint), not after any click; off-then-on no longer says "Changes waiting".
+- Sidebar and picker show no dot for an idle stick; the top bar chip is a dot plus the stick name, the status is its tooltip.
+- Docked panel: one status line with Sync when something waits; capacity, Eject and details stay in the inspector.
+- Menu: "Remove from stick" / "Remove from playlist".
+- Tracks drag from the stick view onto All Tracks or a playlist; stick-only tracks are copied into `<library root>/From sticks/<artist>/` with cues and grid from the stick, known tracks are skipped.
+- Pinned sticks while unplugged: recommended no for the beta (needs the writer v2 stick id and an offline model).
+
+## Round 3 review (2026-11-23, Merlin on lab card `stick-ui-r3`)
+Decided (kept as built): top bar dot plus stick name with the status as tooltip; short menu labels (Remove from stick / Remove from playlist); no pinned sticks for the beta; import copies stick-only audio into `From sticks/`.
+Not right yet: the Keep updated column ("should probably be the first column from the left", intuitiveness to be researched first); the docked panel's wrapping column header and awkward layout.
+
+## Round 4 built (2026-11-23, branch `stick-ui-r4`, lab card `stick-ui-r4`)
+Research: docs/research/sync-selection-patterns-2026-11-23.md. A left checkbox is what every sync picker uses (Finder, Dropbox, Lightroom, Engine DJ); confusion comes from the box being the only signal, so intent and state are separated.
+- Keep updated is the first column of the stick list: a checkbox left of each playlist name, column header "Keep updated". All tracks and stick-only rows have no box.
+- State is text at the row end under "Status": "up to date", "waiting to sync", "updating", or "as of Nov 12" when the box is off. Tooltips on the box say what checking and unchecking do. Taking a playlist off stays the row-end x, so unchecking never removes anything.
+- The opened playlist header keeps its checkbox and date from round 3.
+- Stick list header uses the app's column header style (mono, small caps, 28px), never wraps; the docked panel drops Size below 640px and Status below 330px.
+
+## Round 4 review (2026-11-25, Merlin on lab card `stick-ui-r4`)
+Not right yet: "after-list keep is still not the most intuitve"; "keep-updated looks like the header for 2 collumns one is keep with checkmarks and updated for playlist titles". He asked for 3 concepts for "kept up to date" vs "copied once" to pick from.
+
+## Round 5 built (2026-11-25, branch `stick-ui-r5`, lab card `stick-ui-r5`)
+Three switchable concepts behind `?exp=stick-keep:a|b|c` (`app/src/lib/stickKeep.ts`); with no flag the round 4 list is unchanged. Wording in all three: "Kept up to date" and "Copied once".
+- A, two sections: "Kept up to date" and "Copied once" lists, no checkbox column. A playlist moves by row menu ("Move to Copied once" / "Move to Kept up to date") or by dragging the row onto the other section.
+- B, row switch: each row ends in status text plus a labelled "Auto-update" switch; the control has no column header. Below 330px the label and the status drop.
+- C, status is the control: the row status ("up to date", "as of Nov 23") is a small button with a sync or lock icon; it opens a two-way choice (Kept up to date - follows your library / Copied once - stays as it is).
+- Kept in all three: turning it off never removes anything, the row-end x takes a playlist off, status is short row text, the header never wraps, narrow panels work (260px tested).
+- New in all variants and the round 4 list: "waiting to sync" shows only on the playlists the next sync adds tracks to (amber dot), not on every kept row.
+- Recommended: A. The two states are the structure of the list, so the headings explain "copied once" (no other app has it), and there is no per-row control or column header to misread. Cost: moving is a right-click or a drag.
+- Open until Merlin picks: the two losing variants and the flag are removed then.
+
+## Round 5 review (2026-11-25, Merlin on lab card `stick-ui-r5`)
+"not sure about the sections. give the whole thing to a fable desinger again they all seem a bit weird layoutwise". None of A, B, C picked.
+
+## Round 6 built (2026-11-25, branch `stick-ui-r6`, lab card `stick-ui-r6`)
+The whole stick layout redone, behind `?exp=stick-layout:1|2` (`app/src/lib/stickKeep.ts`); with no flag the round 4 list is unchanged, and the round 5 concepts still sit behind `?exp=stick-keep:a|b|c`.
+
+Model (recommended, both layouts):
+- Everything on a stick follows the library. There is no per-playlist control, column or section for it.
+- A row says something only when it is an exception: "waiting to sync" (amber dot), "paused · Nov 23", "made elsewhere". An up to date row shows its name and numbers, nothing else.
+- "Copied once" becomes "paused": a rare row menu action (Pause updates / Resume updates), also reached by editing a playlist on the stick. A paused playlist stays on the stick as it was; the opened playlist has a Resume updates button.
+
+Layout, same in both: one flat list (Playlist, Tracks, Size), the note sits right after the name, so no column is ever empty. Playlists first, then playlists made elsewhere, then "Single tracks" (the old "All tracks" row, renamed because it never held all tracks on the stick). Space turns amber under 10% free.
+- Layout 1, list plus inspector: the stick page is the flat list; name, space, status, Sync and Eject stay in the inspector. The docked panel is the list with one footer: status, Sync, Eject, space bar.
+- Layout 2, split: the stick page has no inspector. Left column (340px): status with Sync and Eject on top, the playlists, the space bar at the bottom. Right: the tracks of the selected playlist, so there is no drill-in and no empty page. The docked panel has the same parts: status on top, list, space at the bottom.
+- Recommended: layout 2. The page is filled, status and space sit with the list they describe, and tracks are one click away. Cost: the stick page no longer uses the inspector.
+- New: `StickSummary.svelte` (status, Sync, Eject, space) used by the split column and the panel.
+- Open until Merlin picks: the losing layout, the round 5 concepts and both flags are removed then.
+
+## Stick asks (2026-11-25, branch `stick-asks`, lab card `stick-asks`)
+Merlin: plug in = sync stays, with guards. "the ask about it is very important, so fresh stick gets a setup prompt. and maybe putting new playlist on a stick also asks first?"
+
+Today, before this round (read from code):
+- Plug in = sync was never built. Every write is a button press (Sync, Sync now, palette). On plug-in the app only reads the stick and dry-runs a plan to show "N changes waiting".
+- (a) Stick fourfour never synced (no `PIONEER/fourfour-manifest.json`): shown as an empty stick. The first drag or menu add writes the manifest at once, with no setup step, and nothing syncs until Sync is pressed.
+- (b) Stick made by Rekordbox or another app: same as (a), no manifest. Pressing Sync stops at a confirm that says "N tracks put there by other apps" (files stay, never deleted).
+- (c) Known stick: contents come from the library by stick id, a dry run shows the waiting changes, Sync writes them. Removals, won't fit, unanalyzed tracks and other-app tracks stop at the confirm dialog.
+- Playlist added to a stick, explicit (drag, "Put on stick"): written to the library list and the manifest at once, no undo, synced on the next press.
+- Playlist added implicitly: a folder on a stick carries its whole tree (Rust `selected_playlist_tree` at plan time), so a playlist created or moved into that folder goes on the stick at the next sync with no ask.
+
+Built:
+- Fresh stick (no manifest): never syncs or accepts an add on its own. Plug-in opens a setup dialog (space, other-apps note, playlists, "Keep this stick updated automatically" on by default); the stick shows "Not set up" with a Set up button until then. Drops and Sync on it open the same dialog with the dropped playlists preselected. Nothing is written before the confirm; Not now leaves it read-only in fourfour.
+- Known stick: with automatic updates on (default), plug-in and every change sync by themselves. Removals, won't fit, unanalyzed and other-app tracks still stop at the confirm, once per distinct plan.
+- A playlist that appears in a synced folder is held and asked ("Add 'X' to MK stick?", Add / Not now) and kept out of the sync (`excluded` on the sync selection). A direct add answers itself: it shows "Waiting to sync" with Undo for 5 s, then writes.
+- Big syncs (over 50 tracks or 1 GB) show "Syncing N tracks" with Cancel for 5 s first. Idle after a write reads "Safe to eject".
+- Stored per stick id in localStorage (`fourfour.sticks.asks`): automatic on/off, playlists already answered. No library schema or USB format change.
