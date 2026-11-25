@@ -11,6 +11,7 @@ import {
   type VolumeCapacity,
 } from '../services/tauri.svelte.ts';
 import { playlistTracksOnStick } from '../lib/stickEdits.ts';
+import { requestStickSetup } from './stick-asks.svelte.ts';
 
 const LEGACY_ALL_TRACKS_KEY = 'fourfour.sticks.allTracks';
 
@@ -71,6 +72,11 @@ export function stickAllTrackIds(volumePath: string): number[] {
 
 export function stickPlaylistIds(volumePath: string): number[] {
   return sticks.byPath[volumePath]?.playlist_ids ?? [];
+}
+
+export function stickNeedsSetup(volumePath: string): boolean {
+  const contents = sticks.byPath[volumePath];
+  return !!contents && contents.stick_id == null;
 }
 
 export function stickName(volumePath: string): string {
@@ -147,6 +153,10 @@ async function edit(volumePath: string, run: () => Promise<[number, StickContent
 }
 
 export function addTracksToStickAll(volumePath: string, trackIds: number[]): Promise<number> {
+  if (stickNeedsSetup(volumePath)) {
+    requestStickSetup(volumePath);
+    return Promise.resolve(0);
+  }
   return edit(volumePath, () => stickAddTracks(volumePath, trackIds));
 }
 
@@ -154,7 +164,11 @@ export function removeTracksFromStickAll(volumePath: string, trackIds: number[])
   return edit(volumePath, () => stickRemoveTracks(volumePath, trackIds));
 }
 
-export function addPlaylistsToStick(volumePath: string, playlistIds: number[]): Promise<number> {
+export function addPlaylistsToStick(volumePath: string, playlistIds: number[], setUp = false): Promise<number> {
+  if (!setUp && stickNeedsSetup(volumePath)) {
+    requestStickSetup(volumePath, playlistIds);
+    return Promise.resolve(0);
+  }
   return edit(volumePath, () => stickAddPlaylists(volumePath, playlistIds));
 }
 

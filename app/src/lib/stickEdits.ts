@@ -34,9 +34,13 @@ export interface StickSelection {
   playlist_ids: number[];
   track_ids: number[];
   kept: { playlist_id: number; track_ids: number[] }[];
+  excluded?: number[];
 }
 
-export function stickSelection(contents: { track_ids: number[]; playlist_ids: number[]; kept_as_is?: KeptList[] } | undefined): StickSelection {
+export function stickSelection(
+  contents: { track_ids: number[]; playlist_ids: number[]; kept_as_is?: KeptList[] } | undefined,
+  excluded: number[] = []
+): StickSelection {
   const playlistIds = contents?.playlist_ids ?? [];
   return {
     kind: 'playlists',
@@ -45,6 +49,7 @@ export function stickSelection(contents: { track_ids: number[]; playlist_ids: nu
     kept: (contents?.kept_as_is ?? []).flatMap((k) =>
       k.track_ids && playlistIds.includes(k.playlist_id) ? [{ playlist_id: k.playlist_id, track_ids: k.track_ids }] : []
     ),
+    ...(excluded.length > 0 ? { excluded } : {}),
   };
 }
 

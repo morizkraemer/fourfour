@@ -920,7 +920,7 @@ export interface VolumeCapacity {
 
 export type SyncSelection =
   | { kind: 'whole_library' }
-  | { kind: 'playlists'; playlist_ids: number[]; track_ids: number[]; kept?: { playlist_id: number; track_ids: number[] }[] };
+  | { kind: 'playlists'; playlist_ids: number[]; track_ids: number[]; kept?: { playlist_id: number; track_ids: number[] }[]; excluded?: number[] };
 
 export interface SyncTarget {
   volume: string;

@@ -63,6 +63,8 @@ pub enum SyncSelection {
         track_ids: Vec<i64>,
         #[serde(default)]
         kept: Vec<KeptSelection>,
+        #[serde(default)]
+        excluded: Vec<i64>,
     },
 }
 
@@ -73,8 +75,17 @@ pub struct KeptSelection {
     pub track_ids: Vec<i64>,
 }
 
-fn chosen_playlists(playlists: &[Playlist], playlist_ids: &[i64], kept: &[KeptSelection]) -> Vec<Playlist> {
+fn chosen_playlists(
+    playlists: &[Playlist],
+    playlist_ids: &[i64],
+    kept: &[KeptSelection],
+    excluded: &[i64],
+) -> Vec<Playlist> {
     let mut chosen = selected_playlist_tree(playlists, playlist_ids);
+    chosen.retain(|p| {
+        let id = i64::from(p.id);
+        playlist_ids.contains(&id) || !excluded.contains(&id)
+    });
     for playlist in &mut chosen {
         if let Some(own) = kept.iter().find(|k| k.playlist_id == playlist.id as i64) {
             playlist.track_ids = own.track_ids.iter().map(|&id| id as u32).collect();
@@ -218,13 +229,13 @@ impl LocalLibrary {
                 SyncSelection::WholeLibrary => {
                     ids.extend(self.complete_analysis_track_ids()?);
                 }
-                SyncSelection::Playlists { playlist_ids, track_ids, kept } => {
+                SyncSelection::Playlists { playlist_ids, track_ids, kept, excluded } => {
                     let all = match &playlists {
                         Some(all) => all,
                         None => playlists.insert(self.get_all_playlists()?),
                     };
                     ids.extend(track_ids.iter().copied());
-                    for playlist in chosen_playlists(all, playlist_ids, kept) {
+                    for playlist in chosen_playlists(all, playlist_ids, kept, excluded) {
                         ids.extend(playlist.track_ids.iter().map(|&id| id as i64));
                     }
                 }
@@ -404,8 +415,8 @@ fn prepare_selection(
             let labels = labels_of(&library_ids);
             Ok(PreparedSelection { tracks, analyses, playlists, library_ids, skipped: Vec::new(), labels })
         }
-        SyncSelection::Playlists { playlist_ids, track_ids, kept } => {
-            let chosen = chosen_playlists(playlists, playlist_ids, kept);
+        SyncSelection::Playlists { playlist_ids, track_ids, kept, excluded } => {
+            let chosen = chosen_playlists(playlists, playlist_ids, kept, excluded);
             let mut wanted: HashSet<u32> = track_ids.iter().map(|&id| id as u32).collect();
             for playlist in &chosen {
                 wanted.extend(playlist.track_ids.iter().copied());

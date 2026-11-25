@@ -2,7 +2,19 @@
   import { Button, Icon } from '$ds';
   import { library, ejectVolume } from '../stores/library.svelte.ts';
   import { sticks, stickName, stickSpace } from '../stores/sticks.svelte.ts';
-  import { stickPending, statusOfStick, syncStick, isStickSyncBusy, toggleStickProblem } from '../stores/stick-sync.svelte.ts';
+  import {
+    stickPending,
+    statusOfStick,
+    syncStick,
+    isStickSyncBusy,
+    toggleStickProblem,
+    answerHeldAsk,
+    cancelCountdown,
+    undoDirectAdd,
+    toggleAutoSync,
+  } from '../stores/stick-sync.svelte.ts';
+  import { autoSyncOn, directAdds, requestStickSetup, stickCountdown, stickHeld } from '../stores/stick-asks.svelte.ts';
+  import { addAskText } from '../lib/stickAsks.ts';
   import { syncAge } from '../lib/stickDrop.ts';
   import { spaceIsLow } from '../lib/stickKeep.ts';
   import StickDot from './StickDot.svelte';
@@ -16,7 +28,12 @@
   const status = $derived(statusOfStick(volumePath));
   const pending = $derived(stickPending.byPath[volumePath]);
   const lastSync = $derived(library.activeVolume === volumePath ? library.usbLastSync : null);
-  const canSync = $derived(status.kind === 'pending' || status.kind === 'error');
+  const countdown = $derived(stickCountdown.byPath[volumePath]);
+  const canSync = $derived((status.kind === 'pending' || status.kind === 'error') && !countdown);
+  const held = $derived(stickHeld.byPath[volumePath]);
+  const stickId = $derived(sticks.byPath[volumePath]?.stick_id);
+  const auto = $derived(autoSyncOn(stickId));
+  const undoable = $derived(countdown?.kind === 'added' && directAdds.has(volumePath));
 
   const detail = $derived.by(() => {
     if (status.kind === 'pending' && pending?.changes > 0) {
@@ -53,18 +70,43 @@
       </span>
     {/if}
     <span class="ff-sticksum__actions">
+      {#if status.kind === 'setup'}
+        <span data-stick-setup-open><Button label="Set up" size="small" variant="primary" title="Choose what goes on {name}" onclick={() => requestStickSetup(volumePath)} /></span>
+      {:else if countdown}
+        <span class="ff-sticksum__count" data-stick-countdown>{countdown.secondsLeft}s</span>
+        {#if undoable}
+          <span data-stick-undo><Button label="Undo" size="small" title="Take it off {name} again" onclick={() => void undoDirectAdd(volumePath)} /></span>
+        {:else}
+          <span data-stick-cancel><Button label="Cancel" size="small" title="Do not sync now" onclick={() => cancelCountdown(volumePath)} /></span>
+        {/if}
+      {/if}
       {#if canSync}
         <Button label="Sync now" size="small" variant="primary" disabled={isStickSyncBusy()} title="Write the changes to {name}" onclick={() => void syncStick(volumePath)} />
       {/if}
       <Button icon="eject" iconOnly label="Eject" ariaLabel="Eject {name}" size="small" disabled={status.kind === 'syncing'} title="Eject {name}" onclick={() => void ejectVolume(volumePath)} />
     </span>
   </div>
+  {#if held && held.ids.length > 0 && status.kind !== 'setup'}
+    <div class="ff-sticksum__ask" data-stick-ask>
+      <span class="ff-sticksum__asktext">{addAskText(held.names, name)}</span>
+      <span class="ff-sticksum__actions">
+        <span data-stick-ask-no><Button label="Not now" size="small" variant="ghost" onclick={() => void answerHeldAsk(volumePath, false)} /></span>
+        <span data-stick-ask-yes><Button label="Add" size="small" variant="primary" onclick={() => void answerHeldAsk(volumePath, true)} /></span>
+      </span>
+    </div>
+  {/if}
   {/if}
   {#if space && part !== 'status'}
     <div class="ff-sticksum__space" class:ff-sticksum__space--low={low} data-stick-capacity>
       <span class="ff-sticksum__bar" aria-hidden="true"><i style:width="{space.usedPct}%"></i></span>
       <span class="ff-sticksum__nums">{space.free} free<span class="ff-sticksum__total">{' '}of {space.total}</span></span>
     </div>
+  {/if}
+  {#if stickId && part !== 'status'}
+    <label class="ff-sticksum__auto" data-stick-auto>
+      <input type="checkbox" checked={auto} onchange={(e) => toggleAutoSync(volumePath, e.currentTarget.checked)} />
+      <span>Keep updated automatically</span>
+    </label>
   {/if}
 </div>
 
@@ -88,7 +130,7 @@
   }
   .ff-sticksum--head {
     justify-content: center;
-    height: 44px;
+    min-height: 44px;
     padding-top: 0;
     padding-bottom: 0;
   }
@@ -135,6 +177,31 @@
     display: flex;
     flex: none;
     gap: var(--ff-space-3);
+  }
+  .ff-sticksum__count {
+    align-self: center;
+    color: var(--ff-muted);
+    font-size: var(--ff-type-caption);
+    font-variant-numeric: tabular-nums;
+  }
+  .ff-sticksum__ask {
+    display: flex;
+    align-items: center;
+    gap: var(--ff-space-4);
+    padding: var(--ff-space-3) 0;
+  }
+  .ff-sticksum__asktext {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--ff-type-body);
+  }
+  .ff-sticksum__auto {
+    display: flex;
+    align-items: center;
+    gap: var(--ff-space-3);
+    color: var(--ff-muted);
+    font-size: var(--ff-type-caption);
+    cursor: pointer;
   }
   .ff-sticksum__space {
     display: flex;

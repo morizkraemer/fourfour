@@ -92,3 +92,21 @@ Layout, same in both: one flat list (Playlist, Tracks, Size), the note sits righ
 - Recommended: layout 2. The page is filled, status and space sit with the list they describe, and tracks are one click away. Cost: the stick page no longer uses the inspector.
 - New: `StickSummary.svelte` (status, Sync, Eject, space) used by the split column and the panel.
 - Open until Merlin picks: the losing layout, the round 5 concepts and both flags are removed then.
+
+## Stick asks (2026-11-25, branch `stick-asks`, lab card `stick-asks`)
+Merlin: plug in = sync stays, with guards. "the ask about it is very important, so fresh stick gets a setup prompt. and maybe putting new playlist on a stick also asks first?"
+
+Today, before this round (read from code):
+- Plug in = sync was never built. Every write is a button press (Sync, Sync now, palette). On plug-in the app only reads the stick and dry-runs a plan to show "N changes waiting".
+- (a) Stick fourfour never synced (no `PIONEER/fourfour-manifest.json`): shown as an empty stick. The first drag or menu add writes the manifest at once, with no setup step, and nothing syncs until Sync is pressed.
+- (b) Stick made by Rekordbox or another app: same as (a), no manifest. Pressing Sync stops at a confirm that says "N tracks put there by other apps" (files stay, never deleted).
+- (c) Known stick: contents come from the library by stick id, a dry run shows the waiting changes, Sync writes them. Removals, won't fit, unanalyzed tracks and other-app tracks stop at the confirm dialog.
+- Playlist added to a stick, explicit (drag, "Put on stick"): written to the library list and the manifest at once, no undo, synced on the next press.
+- Playlist added implicitly: a folder on a stick carries its whole tree (Rust `selected_playlist_tree` at plan time), so a playlist created or moved into that folder goes on the stick at the next sync with no ask.
+
+Built:
+- Fresh stick (no manifest): never syncs or accepts an add on its own. Plug-in opens a setup dialog (space, other-apps note, playlists, "Keep this stick updated automatically" on by default); the stick shows "Not set up" with a Set up button until then. Drops and Sync on it open the same dialog with the dropped playlists preselected. Nothing is written before the confirm; Not now leaves it read-only in fourfour.
+- Known stick: with automatic updates on (default), plug-in and every change sync by themselves. Removals, won't fit, unanalyzed and other-app tracks still stop at the confirm, once per distinct plan.
+- A playlist that appears in a synced folder is held and asked ("Add 'X' to MK stick?", Add / Not now) and kept out of the sync (`excluded` on the sync selection). A direct add answers itself: it shows "Waiting to sync" with Undo for 5 s, then writes.
+- Big syncs (over 50 tracks or 1 GB) show "Syncing N tracks" with Cancel for 5 s first. Idle after a write reads "Safe to eject".
+- Stored per stick id in localStorage (`fourfour.sticks.asks`): automatic on/off, playlists already answered. No library schema or USB format change.

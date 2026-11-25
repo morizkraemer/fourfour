@@ -1,4 +1,4 @@
-export type StickStatusKind = 'idle' | 'syncing' | 'pending' | 'unanalysed' | 'wont-fit' | 'error';
+export type StickStatusKind = 'idle' | 'syncing' | 'pending' | 'unanalysed' | 'wont-fit' | 'error' | 'setup' | 'ask';
 export type StickTone = 'none' | 'busy' | 'waiting' | 'problem';
 
 export interface StickSyncSnapshot {
@@ -27,6 +27,8 @@ const TONE: Record<StickStatusKind, StickTone> = {
   unanalysed: 'problem',
   'wont-fit': 'problem',
   error: 'problem',
+  setup: 'waiting',
+  ask: 'waiting',
 };
 
 function status(kind: StickStatusKind, label: string): StickStatus {
@@ -57,7 +59,7 @@ export function stickStatus(volumePath: string, sync: StickSyncSnapshot, pending
   return status('idle', 'In sync');
 }
 
-const URGENCY: StickStatusKind[] = ['error', 'wont-fit', 'syncing', 'unanalysed', 'pending'];
+const URGENCY: StickStatusKind[] = ['error', 'wont-fit', 'syncing', 'unanalysed', 'setup', 'ask', 'pending'];
 
 export interface TopbarStick {
   volume: string;

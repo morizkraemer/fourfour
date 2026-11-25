@@ -6,7 +6,7 @@
     / status bar (full width)
 -->
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   // Side-effect import: loads tokens.css + base.css globally
   import '$ds';
   import { Dialog, Button, ResizeHandle } from '$ds';
@@ -50,6 +50,17 @@
   import { noteStickFingerprint, sticks } from './stores/sticks.svelte.ts';
   import { watchStick, unwatchSticksExcept, stickProblemView } from './stores/stick-sync.svelte.ts';
   import { stickFingerprint } from './lib/stickEdits.ts';
+  import { effectivePlaylistIds, unconfirmedPlaylistIds } from './lib/stickAsks.ts';
+  import {
+    acknowledgedIds,
+    declinedIds,
+    forgetOffered,
+    hasStickPrefs,
+    offerStickSetup,
+    setStickHeld,
+    startPrefs,
+  } from './stores/stick-asks.svelte.ts';
+  import { sidebarSelection } from './stores/sidebar-selection.svelte.ts';
   import { fileDrop, hoverFileDrop, clearFileDropHover, importDroppedPaths } from './stores/file-drop.svelte.ts';
   import { selectionCount } from './stores/selection.svelte.ts';
   import { getIsTauri } from './services/tauri.svelte.ts';
@@ -72,12 +83,29 @@
 
   $effect(() => {
     unwatchSticksExcept(library.volumes);
+    forgetOffered(library.volumes);
     for (const volume of library.volumes) {
       const contents = sticks.byPath[volume];
       if (!contents) continue;
-      const fingerprint = stickFingerprint(contents, (id) => library.playlists.find((p) => p.id === id)?.track_ids);
+      if (contents.stick_id == null) {
+        offerStickSetup(volume, untrack(() => [...sidebarSelection.ids]));
+        continue;
+      }
+      const playlists = library.playlists;
+      if (playlists.length === 0) continue;
+      const stickId = contents.stick_id;
+      if (!hasStickPrefs(stickId)) startPrefs(stickId, true, effectivePlaylistIds(playlists, contents.playlist_ids));
+      const unconfirmed = unconfirmedPlaylistIds(playlists, contents.playlist_ids, acknowledgedIds(stickId));
+      const declined = declinedIds(stickId);
+      const asking = unconfirmed.filter((id) => !declined.includes(id));
+      setStickHeld(volume, {
+        ids: asking,
+        names: asking.map((id) => playlists.find((p) => p.id === id)?.name ?? ''),
+        excluded: unconfirmed,
+      });
+      const fingerprint = stickFingerprint(contents, (id) => playlists.find((p) => p.id === id)?.track_ids);
       noteStickFingerprint(volume, fingerprint);
-      watchStick(volume, fingerprint);
+      watchStick(volume, `${fingerprint}|${unconfirmed.join()}`);
     }
   });
 
