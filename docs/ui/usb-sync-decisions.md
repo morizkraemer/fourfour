@@ -74,3 +74,21 @@ Three switchable concepts behind `?exp=stick-keep:a|b|c` (`app/src/lib/stickKeep
 - New in all variants and the round 4 list: "waiting to sync" shows only on the playlists the next sync adds tracks to (amber dot), not on every kept row.
 - Recommended: A. The two states are the structure of the list, so the headings explain "copied once" (no other app has it), and there is no per-row control or column header to misread. Cost: moving is a right-click or a drag.
 - Open until Merlin picks: the two losing variants and the flag are removed then.
+
+## Round 5 review (2026-11-25, Merlin on lab card `stick-ui-r5`)
+"not sure about the sections. give the whole thing to a fable desinger again they all seem a bit weird layoutwise". None of A, B, C picked.
+
+## Round 6 built (2026-11-25, branch `stick-ui-r6`, lab card `stick-ui-r6`)
+The whole stick layout redone, behind `?exp=stick-layout:1|2` (`app/src/lib/stickKeep.ts`); with no flag the round 4 list is unchanged, and the round 5 concepts still sit behind `?exp=stick-keep:a|b|c`.
+
+Model (recommended, both layouts):
+- Everything on a stick follows the library. There is no per-playlist control, column or section for it.
+- A row says something only when it is an exception: "waiting to sync" (amber dot), "paused · Nov 23", "made elsewhere". An up to date row shows its name and numbers, nothing else.
+- "Copied once" becomes "paused": a rare row menu action (Pause updates / Resume updates), also reached by editing a playlist on the stick. A paused playlist stays on the stick as it was; the opened playlist has a Resume updates button.
+
+Layout, same in both: one flat list (Playlist, Tracks, Size), the note sits right after the name, so no column is ever empty. Playlists first, then playlists made elsewhere, then "Single tracks" (the old "All tracks" row, renamed because it never held all tracks on the stick). Space turns amber under 10% free.
+- Layout 1, list plus inspector: the stick page is the flat list; name, space, status, Sync and Eject stay in the inspector. The docked panel is the list with one footer: status, Sync, Eject, space bar.
+- Layout 2, split: the stick page has no inspector. Left column (340px): status with Sync and Eject on top, the playlists, the space bar at the bottom. Right: the tracks of the selected playlist, so there is no drill-in and no empty page. The docked panel has the same parts: status on top, list, space at the bottom.
+- Recommended: layout 2. The page is filled, status and space sit with the list they describe, and tracks are one click away. Cost: the stick page no longer uses the inspector.
+- New: `StickSummary.svelte` (status, Sync, Eject, space) used by the split column and the panel.
+- Open until Merlin picks: the losing layout, the round 5 concepts and both flags are removed then.

@@ -383,6 +383,64 @@ for (const [letter, variant] of CONCEPTS) {
   });
 }
 
+function intensoLowSpace(): SmokeStick {
+  return { ...intensoMixed(), total: 7.8 * GB, free: 0.6 * GB };
+}
+
+for (const layout of [1, 2] as const) {
+  test.describe(`round 6 layout ${layout}`, () => {
+    test.use({ sticks: { [INTENSO]: intensoLowSpace() }, query: `?exp=stick-layout:${layout}` });
+
+    async function dockPanel(page: Page, width: number) {
+      await page.evaluate((w) => localStorage.setItem('fourfour.organize.width', String(w)), width);
+      await page.reload();
+      await page.locator('[data-track-row]').first().waitFor();
+      await stickRow(page, INTENSO).hover();
+      await stickRow(page, INTENSO).locator('.ff-sbrow__action').click();
+      const panel = page.locator('.ff-organize--expanded');
+      await expect(panel.locator(`[data-stick-layout="${layout}"]`)).toBeVisible();
+      await expect(panel.locator('[data-stick-panel-status="pending"]')).toBeVisible();
+      await page.mouse.move(700, 860);
+      return panel;
+    }
+
+    test('stick page, docked panel, narrow panel, menu', async ({ page }) => {
+      await settled(page, INTENSO, 'pending');
+      await stickRow(page, INTENSO).locator('.ff-sbrow__label').click();
+      await expect(view(page).locator(`[data-stick-layout="${layout}"]`)).toBeVisible();
+      await expect(view(page).locator('[data-row-note]').filter({ hasText: 'waiting to sync' })).toHaveCount(1);
+      await expect(view(page).locator('[data-row-note]').filter({ hasText: 'paused' })).toHaveCount(2);
+      await expect(inspector(page)).toHaveCount(layout === 1 ? 1 : 0);
+      await page.mouse.move(700, 860);
+      await shot(page, `l${layout}-page`);
+
+      const row = view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Closing' });
+      await row.click({ button: 'right' });
+      await expect(page.getByRole('menuitem', { name: 'Resume updates' })).toBeVisible();
+      await shot(page, `l${layout}-menu`);
+      await page.keyboard.press('Escape');
+      await row.click();
+      await expect(page.locator('[data-resume-updates]')).toBeVisible();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.mouse.move(700, 860);
+      await shot(page, `l${layout}-paused-open`);
+
+      const panel = await dockPanel(page, 420);
+      await shot(page, `l${layout}-panel-page`);
+      await shot(panel, `l${layout}-panel`);
+
+      const narrow = await dockPanel(page, 260);
+      await shot(page, `l${layout}-narrow-page`);
+      await shot(narrow, `l${layout}-narrow`);
+
+      await stickRow(page, INTENSO).locator('.ff-sbrow__label').click();
+      await expect(view(page).locator(`[data-stick-layout="${layout}"]`)).toBeVisible();
+      await page.mouse.move(700, 860);
+      await shot(page, `l${layout}-page-plus-panel`);
+    });
+  });
+}
+
 const problem = (page: Page) => page.locator('[data-stick-problem]');
 
 async function popoverShot(page: Page, name: string) {

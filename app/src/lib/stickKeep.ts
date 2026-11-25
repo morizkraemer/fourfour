@@ -20,3 +20,17 @@ export function playlistsWaiting(following: FollowingPlaylist[], addedTrackIds: 
   if (touched.size > 0) return touched;
   return addedTrackIds.every((id) => looseTrackIds.includes(id)) ? touched : everyone;
 }
+
+export type StickLayout = 1 | 2;
+
+export function stickLayoutFrom(search: string): StickLayout | null {
+  const [name, value] = (new URLSearchParams(search).get('exp') ?? '').split(':');
+  if (name !== 'stick-layout') return null;
+  return value === '1' ? 1 : value === '2' ? 2 : null;
+}
+
+const LOW_SPACE_FREE_SHARE = 0.1;
+
+export function spaceIsLow(capacity: { total_bytes: number; free_bytes: number } | null | undefined): boolean {
+  return !!capacity && capacity.total_bytes > 0 && capacity.free_bytes / capacity.total_bytes < LOW_SPACE_FREE_SHARE;
+}

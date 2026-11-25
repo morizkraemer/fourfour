@@ -20,6 +20,9 @@
   import OrganizePanel  from './modules/OrganizePanel.svelte';
   import LazyMount from './lib/LazyMount.svelte';
   import { appDialogs, inspector, stickInspector, stickProblemPopover, stickView } from './lib/lazy-views.ts';
+  import { stickLayoutFrom } from './lib/stickKeep.ts';
+
+  const STICK_SPLIT = stickLayoutFrom(location.search) === 2;
   import { firstScreenShown, releaseAfterFallback } from './lib/afterFirstScreen.ts';
   import { announcer } from './stores/announce.svelte.ts';
   import { initFileHealth } from './stores/file-health.svelte.ts';
@@ -63,7 +66,9 @@
 
 
   let stickOnLeft = $derived(library.volumes.includes(ui.activeSidebarRow) ? ui.activeSidebarRow : null);
-  let inspectorVisible = $derived(ui.detailPaneOpen && (selectionCount() > 0 || !!stickOnLeft) && !ui.organize.expanded);
+  let inspectorVisible = $derived(
+    ui.detailPaneOpen && (selectionCount() > 0 || (!!stickOnLeft && !STICK_SPLIT)) && !ui.organize.expanded
+  );
 
   $effect(() => {
     unwatchSticksExcept(library.volumes);

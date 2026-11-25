@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepVariantFrom, playlistsWaiting } from './stickKeep.ts';
+import { keepVariantFrom, playlistsWaiting, spaceIsLow, stickLayoutFrom } from './stickKeep.ts';
 
 describe('keepVariantFrom', () => {
   it('reads the three concepts from the exp flag', () => {
@@ -36,5 +36,30 @@ describe('playlistsWaiting', () => {
 
   it('marks every following playlist when an added track belongs nowhere it knows', () => {
     expect([...playlistsWaiting(following, [77], [9])]).toEqual([1, 2]);
+  });
+});
+
+describe('stickLayoutFrom', () => {
+  it('reads the two layouts from the exp flag', () => {
+    expect(stickLayoutFrom('?exp=stick-layout:1')).toBe(1);
+    expect(stickLayoutFrom('?exp=stick-layout:2')).toBe(2);
+  });
+
+  it('is off without the flag or with another value', () => {
+    expect(stickLayoutFrom('')).toBeNull();
+    expect(stickLayoutFrom('?exp=stick-layout:3')).toBeNull();
+    expect(stickLayoutFrom('?exp=stick-keep:a')).toBeNull();
+  });
+});
+
+describe('spaceIsLow', () => {
+  it('is low under a tenth free', () => {
+    expect(spaceIsLow({ total_bytes: 1000, free_bytes: 99 })).toBe(true);
+    expect(spaceIsLow({ total_bytes: 1000, free_bytes: 100 })).toBe(false);
+  });
+
+  it('is not low when the capacity is unknown', () => {
+    expect(spaceIsLow(null)).toBe(false);
+    expect(spaceIsLow({ total_bytes: 0, free_bytes: 0 })).toBe(false);
   });
 });

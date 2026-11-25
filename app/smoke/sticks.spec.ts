@@ -496,3 +496,51 @@ test('concepts in a narrow docked panel: the row-end x stays clickable', async (
     await page.keyboard.press('Shift+Tab');
   }
 });
+
+for (const layout of [1, 2]) {
+  test(`stick layout ${layout}: flat list, pause and resume from the row menu, nothing leaves the stick`, async ({ smoke }) => {
+    const { page } = smoke;
+    await withSticks(page);
+    await page.goto(`/?exp=stick-layout:${layout}`);
+    await page.locator('[data-track-row]').first().waitFor();
+    await openStick(page, SANDISK);
+    const list = view(page).locator(`[data-stick-layout="${layout}"]`);
+    await expect(list).toBeVisible();
+    await expect(view(page).locator('[data-keep-updated]')).toHaveCount(0);
+    await expect(inspector(page)).toHaveCount(layout === 1 ? 1 : 0);
+    await expect(view(page).locator('[data-stick-summary]')).toHaveCount(layout === 1 ? 0 : 2);
+    const row = list.locator('[data-stick-row="playlist"]').filter({ hasText: 'Peak Time' });
+    const total = await list.locator('[data-stick-row="playlist"]').count();
+    await row.click({ button: 'right' });
+    await menuItem(page, 'Pause updates').click();
+    await expect(row.locator('[data-row-note]')).toContainText('paused');
+    expect(await smoke.invokes('stick_set_keep_updated')).toEqual([{ path: SANDISK, playlistId: 1, keepUpdated: false }]);
+    await row.click({ button: 'right' });
+    await menuItem(page, 'Resume updates').click();
+    await expect(row.locator('[data-row-note]').filter({ hasText: 'paused' })).toHaveCount(0);
+    await expect(list.locator('[data-stick-row="playlist"]')).toHaveCount(total);
+    expect(await smoke.invokes('stick_remove_playlists')).toEqual([]);
+  });
+}
+
+test('stick layouts in a narrow docked panel: summary shown, no sideways scroll, the row-end x works', async ({ smoke }) => {
+  const { page } = smoke;
+  await withSticks(page);
+  await page.evaluate(() => localStorage.setItem('fourfour.organize.width', '260'));
+  for (const layout of [1, 2]) {
+    await page.goto(`/?exp=stick-layout:${layout}`);
+    await page.locator('[data-track-row]').first().waitFor();
+    await stickRow(page, SANDISK).hover();
+    await stickRow(page, SANDISK).locator('.ff-sbrow__action').click();
+    const panel = page.locator('.ff-organize--expanded');
+    const rows = panel.locator('[data-stick-row="playlist"]');
+    await expect(rows.first()).toBeVisible();
+    await expect(panel.locator('[data-stick-capacity]')).toBeVisible();
+    const before = await rows.count();
+    expect(await panel.locator('[data-stick-list]').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await rows.first().hover();
+    await rows.first().locator('.ff-stickview__x').click();
+    await expect(rows).toHaveCount(before - 1);
+    await page.keyboard.press('Shift+Tab');
+  }
+});
