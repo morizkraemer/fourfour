@@ -61,3 +61,16 @@ Research: docs/research/sync-selection-patterns-2026-11-23.md. A left checkbox i
 - State is text at the row end under "Status": "up to date", "waiting to sync", "updating", or "as of Nov 12" when the box is off. Tooltips on the box say what checking and unchecking do. Taking a playlist off stays the row-end x, so unchecking never removes anything.
 - The opened playlist header keeps its checkbox and date from round 3.
 - Stick list header uses the app's column header style (mono, small caps, 28px), never wraps; the docked panel drops Size below 640px and Status below 330px.
+
+## Round 4 review (2026-11-25, Merlin on lab card `stick-ui-r4`)
+Not right yet: "after-list keep is still not the most intuitve"; "keep-updated looks like the header for 2 collumns one is keep with checkmarks and updated for playlist titles". He asked for 3 concepts for "kept up to date" vs "copied once" to pick from.
+
+## Round 5 built (2026-11-25, branch `stick-ui-r5`, lab card `stick-ui-r5`)
+Three switchable concepts behind `?exp=stick-keep:a|b|c` (`app/src/lib/stickKeep.ts`); with no flag the round 4 list is unchanged. Wording in all three: "Kept up to date" and "Copied once".
+- A, two sections: "Kept up to date" and "Copied once" lists, no checkbox column. A playlist moves by row menu ("Move to Copied once" / "Move to Kept up to date") or by dragging the row onto the other section.
+- B, row switch: each row ends in status text plus a labelled "Auto-update" switch; the control has no column header. Below 330px the label and the status drop.
+- C, status is the control: the row status ("up to date", "as of Nov 23") is a small button with a sync or lock icon; it opens a two-way choice (Kept up to date - follows your library / Copied once - stays as it is).
+- Kept in all three: turning it off never removes anything, the row-end x takes a playlist off, status is short row text, the header never wraps, narrow panels work (260px tested).
+- New in all variants and the round 4 list: "waiting to sync" shows only on the playlists the next sync adds tracks to (amber dot), not on every kept row.
+- Recommended: A. The two states are the structure of the list, so the headings explain "copied once" (no other app has it), and there is no per-row control or column header to misread. Cost: moving is a right-click or a drag.
+- Open until Merlin picks: the two losing variants and the flag are removed then.
