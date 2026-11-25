@@ -31,6 +31,7 @@ export function stickSyncTarget(volumePath: string): SyncTarget {
 export interface StickPendingPlan {
   changes: number;
   adds: number;
+  addedTrackIds: number[];
   removes: number;
   fits: boolean | null;
   bytesNeeded: number;
@@ -66,6 +67,7 @@ function rememberPlan(volumePath: string, plan: UsbSyncPlan) {
   stickPending.byPath[volumePath] = {
     changes: planChanges(plan),
     adds: plan.add.length,
+    addedTrackIds: plan.add.flatMap((t) => (t.track_id === null ? [] : [t.track_id])),
     removes: plan.remove.length,
     fits: plan.fits,
     bytesNeeded: plan.bytes_needed,

@@ -100,6 +100,22 @@ function intenso(): SmokeStick {
   };
 }
 
+function intensoMixed(): SmokeStick {
+  return {
+    ...intenso(),
+    contents: {
+      stick_id: 'stick-intenso',
+      track_ids: [6, 9],
+      playlist_ids: [1, 2, 4, 3, 5],
+      kept_as_is: [
+        { playlist_id: 3, as_of: '2026-11-23T12:00:00Z', track_ids: [10, 15, 16, 22] },
+        { playlist_id: 5, as_of: '2026-11-18T12:00:00Z', track_ids: [6] },
+      ],
+    },
+    written: [6, 9, 3, 4, 5, 13, 14, 23, 1, 2, 11, 12, 17, 18, 19, 7, 8, 20, 21, 10, 15, 16, 22],
+  };
+}
+
 function mkBlack(): SmokeStick {
   return {
     total: 62.5 * GB,
@@ -136,9 +152,10 @@ function kingston(): SmokeStick {
   };
 }
 
-const test = base.extend<{ sticks: Record<string, SmokeStick> }>({
+const test = base.extend<{ sticks: Record<string, SmokeStick>; query: string }>({
   sticks: [{}, { option: true }],
-  page: async ({ page, sticks }, use) => {
+  query: ['', { option: true }],
+  page: async ({ page, sticks, query }, use) => {
     await page.exposeFunction('__smokeAnalysis', (trackId: number) => {
       const t = STATE.tracks.find((x) => x.id === trackId)!;
       return mockAnalysisData(t.id, t.duration_secs, t.tempo, t.key);
@@ -152,7 +169,7 @@ const test = base.extend<{ sticks: Record<string, SmokeStick> }>({
       }
     }, sticks);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto(`/${query}`);
     await page.locator('[data-track-row]').first().waitFor();
     await use(page);
   },
@@ -301,6 +318,69 @@ test.describe('calm: one stick, in sync', () => {
     await shot(page, 'full-stick-after-reorder');
   });
 });
+
+const CONCEPTS = [
+  ['a', 'sections'],
+  ['b', 'switch'],
+  ['c', 'menu'],
+] as const;
+
+for (const [letter, variant] of CONCEPTS) {
+  test.describe(`round 5 concept ${letter}`, () => {
+    test.use({ sticks: { [INTENSO]: intensoMixed() }, query: `?exp=stick-keep:${letter}` });
+
+    async function dockPanel(page: Page, width: number) {
+      await page.evaluate((w) => localStorage.setItem('fourfour.organize.width', String(w)), width);
+      await page.reload();
+      await page.locator('[data-track-row]').first().waitFor();
+      await stickRow(page, INTENSO).hover();
+      await stickRow(page, INTENSO).locator('.ff-sbrow__action').click();
+      const panel = page.locator('.ff-organize--expanded');
+      await expect(panel.locator(`[data-keep-variant="${variant}"]`)).toBeVisible();
+      await expect(panel.locator('[data-stick-panel-status="pending"]')).toBeVisible();
+      await page.mouse.move(700, 860);
+      return panel;
+    }
+
+    test('stick page, docked panel, narrow panel', async ({ page }) => {
+      await settled(page, INTENSO, 'pending');
+      await openStick(page, INTENSO);
+      await expect(view(page).locator(`[data-keep-variant="${variant}"]`)).toBeVisible();
+      await expect(view(page).locator('[data-row-note]').filter({ hasText: 'waiting to sync' })).toHaveCount(1);
+      await page.mouse.move(700, 860);
+      await shot(page, `${letter}-page`);
+      await shot(view(page).locator('[data-stick-list]'), `${letter}-list`);
+
+      const panel = await dockPanel(page, 420);
+      await shot(page, `${letter}-panel-page`);
+      await shot(panel, `${letter}-panel`);
+
+      const narrow = await dockPanel(page, 260);
+      await shot(page, `${letter}-narrow-page`);
+      await shot(narrow, `${letter}-narrow`);
+    });
+
+    test('changing a playlist', async ({ page }) => {
+      await openStick(page, INTENSO);
+      const row = view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Pudel, Friday' });
+      if (variant === 'sections') {
+        await row.click({ button: 'right' });
+        await expect(page.getByRole('menuitem', { name: 'Move to Copied once' })).toBeVisible();
+      } else if (variant === 'menu') {
+        await row.locator('[data-keep-mode]').click();
+        await expect(page.locator('.ff-menu__item').filter({ hasText: 'Copied once' })).toBeVisible();
+      } else {
+        await row.hover();
+      }
+      await shot(page, `${letter}-change`);
+      await page.keyboard.press('Escape');
+      await view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Closing' }).click();
+      await expect(page.locator('[data-stick-playlist-header]')).toBeVisible();
+      await page.mouse.move(700, 860);
+      await shot(page.locator('[data-stick-playlist-header]'), `${letter}-opened-header`);
+    });
+  });
+}
 
 const problem = (page: Page) => page.locator('[data-stick-problem]');
 

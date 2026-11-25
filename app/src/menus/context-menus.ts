@@ -601,13 +601,28 @@ interface StickPlaylistMenuOptions {
   onOpen: () => void;
   onShowInLibrary: () => void;
   onTakeOff: () => void;
+  move?: { label: string; onClick: () => void };
 }
 
 export function buildStickPlaylistMenuItems(opts: StickPlaylistMenuOptions): MenuItem[] {
   return [
     { label: 'Open', onClick: opts.onOpen },
     { label: 'Show in library', onClick: opts.onShowInLibrary },
+    ...(opts.move ? [{ isSeparator: true }, opts.move] : []),
     { isSeparator: true },
     { label: 'Take off this stick', variant: 'danger', onClick: opts.onTakeOff },
+  ];
+}
+
+interface StickKeepMenuOptions {
+  following: boolean;
+  onFollow: () => void;
+  onCopyOnce: () => void;
+}
+
+export function buildStickKeepMenuItems(opts: StickKeepMenuOptions): MenuItem[] {
+  return [
+    { label: 'Keep up to date', shortcut: 'follows your library', checked: opts.following, onClick: opts.onFollow },
+    { label: 'Copied once', shortcut: 'stays as it is', checked: !opts.following, onClick: opts.onCopyOnce },
   ];
 }

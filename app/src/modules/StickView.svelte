@@ -21,17 +21,29 @@
     setKeepUpdated,
   } from '../stores/sticks.svelte.ts';
   import { playStickTrack } from '../stores/player.svelte.ts';
-  import { formatBytes, isStickSyncBusy, statusOfStick, syncStick } from '../stores/stick-sync.svelte.ts';
+  import { formatBytes, isStickSyncBusy, statusOfStick, stickPending, syncStick } from '../stores/stick-sync.svelte.ts';
   import StickDot from './StickDot.svelte';
   import { shortDate } from '../lib/stickDrop.ts';
   import { moveTracks, sameOrder, withoutTracks } from '../lib/stickEdits.ts';
-  import { buildStickPlaylistMenuItems, buildStickTrackMenuItems } from '../menus/context-menus.ts';
+  import { buildStickKeepMenuItems, buildStickPlaylistMenuItems, buildStickTrackMenuItems } from '../menus/context-menus.ts';
+  import { keepVariantFrom, playlistsWaiting } from '../lib/stickKeep.ts';
   import { goToSource, jumpToTrack } from '../shortcuts/navigation.ts';
 
   let { volumePath, embedded = false } = $props();
 
   const DRAG_START_PX = 5;
-  const KEPT_NOTICE = 'This playlist now stays as it is on the stick. Your library did not change. Turn Keep updated on to follow it again.';
+  const KEEP_VARIANT = typeof location === 'undefined' ? null : keepVariantFrom(location.search);
+  const KEPT_NOTICE_START = 'This playlist now stays as it is on the stick. Your library did not change.';
+  const FOLLOW_AGAIN = {
+    box: 'Turn Keep updated on to follow it again.',
+    sections: 'Move it back to Kept up to date to follow it again.',
+    switch: 'Turn Auto-update on to follow it again.',
+    menu: 'Choose Keep up to date to follow it again.',
+  };
+  const SECTIONS = [
+    { key: 'kept', title: 'Kept up to date', note: 'Follows your library on every sync', empty: 'None. Drag a playlist here to make it follow your library.' },
+    { key: 'copied', title: 'Copied once', note: 'Stays as it is on the stick', empty: 'None. Drag a playlist here to stop it following your library.' },
+  ];
 
   let openRow = $state(null);
   let suppressClick = false;
@@ -41,6 +53,7 @@
   let notice = $state('');
   let reorder = $state(null);
   let tracksEl = $state(null);
+  let sectionHot = $state(null);
 
   $effect(() => {
     volumePath;
@@ -65,6 +78,16 @@
   });
   const status = $derived(statusOfStick(volumePath));
   const canSwitch = $derived(keepUpdatedSupported(volumePath));
+  const variant = $derived(canSwitch ? KEEP_VARIANT : null);
+  const copiedOnce = $derived(playlists.filter((p) => keptAsIsSince(volumePath, p.id)));
+  const following = $derived(playlists.filter((p) => !keptAsIsSince(volumePath, p.id)));
+  const waiting = $derived(
+    playlistsWaiting(
+      following.map((p) => ({ id: p.id, trackIds: p.track_ids })),
+      stickPending.byPath[volumePath]?.addedTrackIds,
+      allIds
+    )
+  );
   const panelIsThisStick = $derived(
     ui.organize.expanded && ui.organize.target?.kind === 'usb' && ui.organize.target.id === volumePath
   );
@@ -91,8 +114,37 @@
     const since = keptAsIsSince(volumePath, playlistId);
     if (since) return `as of ${shortDate(since)}`;
     if (!canSwitch) return 'follows your library';
-    if (status.kind === 'syncing') return 'updating';
-    return status.kind === 'idle' ? 'up to date' : 'waiting to sync';
+    if (status.kind === 'idle' || !waiting.has(playlistId)) return 'up to date';
+    return status.kind === 'syncing' ? 'updating' : 'waiting to sync';
+  }
+
+  function keep(playlistId, on) {
+    notice = '';
+    void setKeepUpdated(volumePath, playlistId, on);
+  }
+
+  function autoTitle(on, playlistId) {
+    if (on) return 'Auto-update is on: follows your library on every sync. Turn off to leave it as it is on the stick.';
+    return `Auto-update is off: stays as it was on ${shortDate(keptAsIsSince(volumePath, playlistId))}. Turn on to follow your library again.`;
+  }
+
+  function openModeMenu(e, playlistId) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    menu = {
+      open: true,
+      x: rect.left,
+      y: rect.bottom + 4,
+      items: buildStickKeepMenuItems({
+        following: !keptAsIsSince(volumePath, playlistId),
+        onFollow: () => keep(playlistId, true),
+        onCopyOnce: () => keep(playlistId, false),
+      }),
+    };
+  }
+
+  function sectionAt(x, y) {
+    const section = document.elementFromPoint(x, y)?.closest('[data-keep-section]');
+    return section?.closest('[data-stick-view]')?.dataset.stickView === volumePath ? section.dataset.keepSection : null;
   }
 
   function keepTitle(on, playlistId) {
@@ -157,6 +209,9 @@
       const target = stickTargetAt(ev.clientX, ev.clientY, volumePath);
       dnd.dropStickPath = target.path;
       dnd.dropStickSurface = target.surface;
+      if (variant !== 'sections') return;
+      const section = sectionAt(ev.clientX, ev.clientY);
+      sectionHot = section === (keptAsIsSince(volumePath, playlistId) ? 'copied' : 'kept') ? null : section;
     }
     async function onUp() {
       window.removeEventListener('pointermove', onMove);
@@ -164,8 +219,11 @@
       if (!moved) return;
       swallowNextClick();
       const target = dnd.dropStickPath;
+      const section = sectionHot;
+      sectionHot = null;
       endDrag();
       if (target) await dropPlaylistsOnStick(target, [playlistId], true);
+      else if (section) keep(playlistId, section === 'kept');
     }
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -181,6 +239,12 @@
         onOpen: () => (openRow = { kind: 'playlist', id: playlist.id }),
         onShowInLibrary: () => void goToSource(playlist.name),
         onTakeOff: () => void removePlaylistFromStick(volumePath, playlist.id),
+        move:
+          variant !== 'sections'
+            ? undefined
+            : keptAsIsSince(volumePath, playlist.id)
+              ? { label: 'Move to Kept up to date', onClick: () => keep(playlist.id, true) }
+              : { label: 'Move to Copied once', onClick: () => keep(playlist.id, false) },
       }),
     };
   }
@@ -214,7 +278,7 @@
     if (opened?.kind !== 'playlist' || sameOrder(next, opened.trackIds)) return;
     const wasFollowing = !openedKeptSince;
     await setStickPlaylistTracks(volumePath, opened.id, next);
-    if (wasFollowing) notice = KEPT_NOTICE;
+    if (wasFollowing) notice = `${KEPT_NOTICE_START} ${FOLLOW_AGAIN[variant ?? 'box']}`;
   }
 
   async function removeTracks(ids) {
@@ -355,14 +419,109 @@
       type="checkbox"
       checked={on}
       aria-label="Keep updated"
-      onchange={() => {
-        notice = '';
-        void setKeepUpdated(volumePath, playlistId, !on);
-      }}
+      onchange={() => keep(playlistId, !on)}
     />
     <span class="ff-checkbox__box"><span class="ff-checkbox__icon">{@render checkGlyph()}</span></span>
     {#if cls === 'ff-stickview__keep'}<span class="ff-checkbox__label">Keep updated</span>{/if}
   </label>
+{/snippet}
+
+{#snippet syncGlyph()}
+  <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <path d="M10 6a4 4 0 0 1-7.2 2.4M2 6a4 4 0 0 1 7.2-2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+    <path d="M9.4 1.4v2.3H7.1M2.6 10.6V8.3h2.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
+{/snippet}
+
+{#snippet autoSwitch(playlistId, on)}
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label="Auto-update"
+    class="ff-stickview__auto"
+    class:ff-stickview__auto--on={on}
+    data-keep-updated={playlistId}
+    title={autoTitle(on, playlistId)}
+    {@attach nativeListener('click', (e) => {
+      e.stopPropagation();
+      keep(playlistId, !!keptAsIsSince(volumePath, playlistId));
+    })}
+  >
+    <span class="ff-toggle" class:ff-toggle--on={on}><span class="ff-toggle__track"><span class="ff-toggle__knob"></span></span></span>
+    <span class="ff-stickview__auto-label">Auto-update</span>
+  </button>
+{/snippet}
+
+{#snippet modeButton(playlistId, on, text)}
+  <button
+    type="button"
+    class="ff-stickview__mode"
+    class:ff-stickview__mode--on={on}
+    data-keep-mode={playlistId}
+    aria-haspopup="menu"
+    title={on ? 'Kept up to date: follows your library on every sync. Click to change.' : 'Copied once: stays as it is on the stick. Click to change.'}
+    {@attach nativeListener('click', (e) => {
+      e.stopPropagation();
+      openModeMenu(e, playlistId);
+    })}
+  >
+    <span class="ff-stickview__mode-icon">
+      {#if on}{@render syncGlyph()}{:else}<Icon name="lock" size={11} />{/if}
+    </span>
+    <span class="ff-stickview__mode-text" data-row-note>{text}</span>
+    <Icon name="chevron-down" size={11} />
+  </button>
+{/snippet}
+
+{#snippet playlistRow(pl)}
+  {@const trackIds = tracksOnStick(pl)}
+  {@const on = !keptAsIsSince(volumePath, pl.id)}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="ff-stickview__row"
+    role="button"
+    tabindex="0"
+    data-stick-row="playlist"
+    data-playlist-id={pl.id}
+    onpointerdown={(e) => onRowPointerDown(e, pl.id)}
+    onclick={() => open({ kind: 'playlist', id: pl.id })}
+    onkeydown={(e) => e.key === 'Enter' && open({ kind: 'playlist', id: pl.id })}
+    oncontextmenu={(e) => openPlaylistMenu(e, pl)}
+  >
+    {#if !variant}
+      <span class="ff-stickview__keepcell">
+        {#if canSwitch}
+          {@render keepBox(pl.id, on, 'ff-stickview__keeprow')}
+        {:else}
+          <span class="ff-checkbox ff-checkbox--on ff-stickview__keeprow ff-stickview__keeprow--fixed" data-synced-mark title="Always follows your library">
+            <span class="ff-checkbox__box"><span class="ff-checkbox__icon">{@render checkGlyph()}</span></span>
+          </span>
+        {/if}
+      </span>
+    {/if}
+    <span class="ff-stickview__t">{pl.name}</span>
+    <span class="ff-stickview__num ff-stickview__c-tracks">{trackIds.length}</span>
+    <span class="ff-stickview__num ff-stickview__c-size">{sizeOf(trackIds)}</span>
+    {#if variant === 'menu'}
+      <span class="ff-stickview__c-note">{@render modeButton(pl.id, on, rowNote(pl.id))}</span>
+    {:else}
+      <span class="ff-stickview__muted ff-stickview__c-note" data-row-note>{rowNote(pl.id)}</span>
+    {/if}
+    {#if variant === 'switch'}{@render autoSwitch(pl.id, on)}{/if}
+    <button
+      type="button"
+      class="ff-stickview__x"
+      aria-label="Take {pl.name} off this stick"
+      title="Take off this stick"
+      {@attach nativeListener('click', (e) => {
+        e.stopPropagation();
+        void removePlaylistFromStick(volumePath, pl.id);
+      })}
+    >
+      <Icon name="x" size={12} />
+    </button>
+  </div>
 {/snippet}
 
 <section class="ff-stickview" class:ff-stickview--embedded={embedded} data-stick-view={volumePath} aria-label={name}>
@@ -379,7 +538,13 @@
         </span>
       </div>
       {#if opened.kind === 'playlist' && canSwitch}
-        {@render keepBox(opened.id, !openedKeptSince, 'ff-stickview__keep')}
+        {#if variant === 'switch'}
+          {@render autoSwitch(opened.id, !openedKeptSince)}
+        {:else if variant}
+          {@render modeButton(opened.id, !openedKeptSince, openedKeptSince ? 'Copied once' : 'Kept up to date')}
+        {:else}
+          {@render keepBox(opened.id, !openedKeptSince, 'ff-stickview__keep')}
+        {/if}
       {:else if opened.kind === 'playlist'}
         <span class="ff-stickview__keep ff-stickview__keep--fixed" data-keep-updated-fixed>Follows your library</span>
       {/if}
@@ -468,10 +633,22 @@
         {/if}
       </div>
     {/if}
-    <div class="ff-stickview__list" data-stick-list>
+    <div
+      class="ff-stickview__list ff-stickview__list--{variant ?? 'box'}"
+      data-stick-list
+      data-keep-variant={variant ?? 'box'}
+    >
       <div class="ff-stickview__th ff-stickview__row">
-        <span class="ff-stickview__th-keep" title="Checked playlists follow your library on every sync">Keep updated</span>
-        <span>Tracks</span><span>Size</span><span>Status</span><span></span>
+        {#if variant}
+          <span>Playlist</span>
+        {:else}
+          <span class="ff-stickview__th-keep" title="Checked playlists follow your library on every sync">Keep updated</span>
+        {/if}
+        <span class="ff-stickview__c-tracks">Tracks</span>
+        <span class="ff-stickview__c-size">Size</span>
+        <span class="ff-stickview__c-note">Status</span>
+        {#if variant === 'switch'}<span></span>{/if}
+        <span></span>
       </div>
       <button
         type="button"
@@ -480,54 +657,35 @@
         title="Tracks dropped on the stick outside any playlist. Always written."
         onclick={() => open({ kind: 'all' })}
       >
-        <span></span>
+        {#if !variant}<span></span>{/if}
         <span class="ff-stickview__t">All tracks</span>
-        <span class="ff-stickview__num">{allIds.length}</span>
-        <span class="ff-stickview__num">{sizeOf(allIds)}</span>
-        <span class="ff-stickview__muted">dropped on the stick</span>
+        <span class="ff-stickview__num ff-stickview__c-tracks">{allIds.length}</span>
+        <span class="ff-stickview__num ff-stickview__c-size">{sizeOf(allIds)}</span>
+        <span class="ff-stickview__muted ff-stickview__c-note">dropped on the stick</span>
+        {#if variant === 'switch'}<span></span>{/if}
         <span></span>
       </button>
-      {#each playlists as pl (pl.id)}
-        {@const trackIds = tracksOnStick(pl)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="ff-stickview__row"
-          role="button"
-          tabindex="0"
-          data-stick-row="playlist"
-          data-playlist-id={pl.id}
-          onpointerdown={(e) => onRowPointerDown(e, pl.id)}
-          onclick={() => open({ kind: 'playlist', id: pl.id })}
-          onkeydown={(e) => e.key === 'Enter' && open({ kind: 'playlist', id: pl.id })}
-          oncontextmenu={(e) => openPlaylistMenu(e, pl)}
-        >
-          <span class="ff-stickview__keepcell">
-            {#if canSwitch}
-              {@render keepBox(pl.id, !keptAsIsSince(volumePath, pl.id), 'ff-stickview__keeprow')}
-            {:else}
-              <span class="ff-checkbox ff-checkbox--on ff-stickview__keeprow ff-stickview__keeprow--fixed" data-synced-mark title="Always follows your library">
-                <span class="ff-checkbox__box"><span class="ff-checkbox__icon">{@render checkGlyph()}</span></span>
-              </span>
+      {#if variant === 'sections' && playlists.length > 0}
+        {#each SECTIONS as section (section.key)}
+          {@const rows = section.key === 'kept' ? following : copiedOnce}
+          <div class="ff-stickview__section" class:ff-stickview__section--hot={sectionHot === section.key} data-keep-section={section.key}>
+            <div class="ff-stickview__group" title={section.note}>
+              <span>{section.title}</span>
+              <span class="ff-stickview__group-note">{section.note}</span>
+            </div>
+            {#each rows as pl (pl.id)}
+              {@render playlistRow(pl)}
+            {/each}
+            {#if rows.length === 0}
+              <p class="ff-stickview__hint ff-stickview__hint--section">{section.empty}</p>
             {/if}
-          </span>
-          <span class="ff-stickview__t">{pl.name}</span>
-          <span class="ff-stickview__num">{trackIds.length}</span>
-          <span class="ff-stickview__num">{sizeOf(trackIds)}</span>
-          <span class="ff-stickview__muted" data-row-note>{rowNote(pl.id)}</span>
-          <button
-            type="button"
-            class="ff-stickview__x"
-            aria-label="Take {pl.name} off this stick"
-            title="Take off this stick"
-            {@attach nativeListener('click', (e) => {
-              e.stopPropagation();
-              void removePlaylistFromStick(volumePath, pl.id);
-            })}
-          >
-            <Icon name="x" size={12} />
-          </button>
-        </div>
-      {/each}
+          </div>
+        {/each}
+      {:else}
+        {#each playlists as pl (pl.id)}
+          {@render playlistRow(pl)}
+        {/each}
+      {/if}
       {#if playlists.length === 0}
         <p class="ff-stickview__hint">
           {embedded ? 'Drag a playlist here to put it on the stick.' : 'Drag a playlist from the sidebar to put it on this stick.'}
@@ -545,11 +703,12 @@
             data-stick-row="foreign"
             onclick={() => open({ kind: 'foreign', id: pl.id })}
           >
-            <span></span>
+            {#if !variant}<span></span>{/if}
             <span class="ff-stickview__t">{pl.name}</span>
-            <span class="ff-stickview__num">{pl.track_count}</span>
-            <span class="ff-stickview__num">-</span>
-            <span class="ff-stickview__muted">made elsewhere</span>
+            <span class="ff-stickview__num ff-stickview__c-tracks">{pl.track_count}</span>
+            <span class="ff-stickview__num ff-stickview__c-size">-</span>
+            <span class="ff-stickview__muted ff-stickview__c-note">made elsewhere</span>
+            {#if variant === 'switch'}<span></span>{/if}
             <span></span>
           </button>
         {/each}
@@ -627,8 +786,88 @@
     text-align: left;
     cursor: pointer;
   }
+  .ff-stickview__list--sections .ff-stickview__row {
+    grid-template-columns: minmax(160px, 1.8fr) 64px 80px minmax(120px, 1fr) 28px;
+  }
+  .ff-stickview__list--menu .ff-stickview__row {
+    grid-template-columns: minmax(160px, 1.8fr) 64px 80px minmax(150px, 1fr) 28px;
+  }
+  .ff-stickview__list--switch .ff-stickview__row {
+    grid-template-columns: minmax(140px, 1.8fr) 64px 80px minmax(110px, 1fr) 108px 28px;
+  }
   .ff-stickview__row:hover {
     background: var(--ff-hover);
+  }
+  .ff-stickview__section {
+    display: flex;
+    flex-direction: column;
+    border-radius: 6px;
+  }
+  .ff-stickview__section--hot {
+    background: var(--ff-hover);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  }
+  .ff-stickview__hint--section {
+    margin-top: var(--ff-space-2);
+    margin-bottom: var(--ff-space-2);
+    font-size: var(--ff-type-caption);
+  }
+  .ff-stickview__auto,
+  .ff-stickview__mode {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ff-space-3);
+    min-width: 0;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ff-muted);
+    font: inherit;
+    font-size: var(--ff-type-caption);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ff-stickview__auto--on,
+  .ff-stickview__auto:hover {
+    color: var(--ff-text);
+  }
+  .ff-stickview__mode {
+    gap: var(--ff-space-2);
+    max-width: 100%;
+    margin-left: calc(-1 * var(--ff-space-3));
+    padding: 0 var(--ff-space-3);
+    border: 1px solid transparent;
+    color: var(--ff-muted);
+  }
+  .ff-stickview__mode--on {
+    color: var(--ff-text-mid);
+  }
+  .ff-stickview__mode-icon {
+    display: inline-flex;
+    flex: none;
+    width: 12px;
+    justify-content: center;
+  }
+  .ff-stickview__mode-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ff-stickview__row:hover .ff-stickview__mode,
+  .ff-stickview__plhead .ff-stickview__mode {
+    border-color: var(--ff-border-hi);
+  }
+  .ff-stickview__mode:hover {
+    background: var(--ff-hover);
+    color: var(--ff-text);
+  }
+  .ff-stickview__plhead .ff-stickview__mode {
+    margin-left: 0;
+    flex: none;
+  }
+  .ff-stickview__plhead .ff-stickview__auto {
+    flex: none;
   }
   .ff-stickview__th,
   .ff-stickview__th:hover {
@@ -908,13 +1147,24 @@
     .ff-stickview__row {
       grid-template-columns: 14px minmax(90px, 1fr) 44px minmax(110px, 1fr) 28px;
     }
-    .ff-stickview__row > :nth-child(4) {
+    .ff-stickview__list--sections .ff-stickview__row {
+      grid-template-columns: minmax(90px, 1fr) 44px minmax(110px, 1fr) 28px;
+    }
+    .ff-stickview__list--menu .ff-stickview__row {
+      grid-template-columns: minmax(90px, 1fr) 44px minmax(136px, 1fr) 28px;
+    }
+    .ff-stickview__list--switch .ff-stickview__row {
+      grid-template-columns: minmax(90px, 1fr) 44px minmax(96px, 1fr) 108px 28px;
+    }
+    .ff-stickview__c-size {
       display: none;
     }
-    .ff-stickview__th > :nth-child(4) {
-      display: block;
+  }
+  @container (max-width: 470px) {
+    .ff-stickview__list--switch .ff-stickview__row {
+      grid-template-columns: minmax(90px, 1fr) 44px 108px 28px;
     }
-    .ff-stickview__th > :nth-child(3) {
+    .ff-stickview__list--switch .ff-stickview__c-note {
       display: none;
     }
   }
@@ -922,9 +1172,23 @@
     .ff-stickview__row {
       grid-template-columns: 14px minmax(90px, 1fr) 44px 28px;
     }
-    .ff-stickview__row > :nth-child(5),
-    .ff-stickview__th > :nth-child(4) {
+    .ff-stickview__list--box .ff-stickview__c-note {
       display: none;
+    }
+    .ff-stickview__list--sections .ff-stickview__row {
+      grid-template-columns: minmax(70px, 1fr) 92px 28px;
+    }
+    .ff-stickview__list--menu .ff-stickview__row {
+      grid-template-columns: minmax(70px, 1fr) 122px 28px;
+    }
+    .ff-stickview__list--sections .ff-stickview__c-tracks,
+    .ff-stickview__list--menu .ff-stickview__c-tracks,
+    .ff-stickview__list--sections .ff-stickview__group-note,
+    .ff-stickview__auto-label {
+      display: none;
+    }
+    .ff-stickview__list--switch .ff-stickview__row {
+      grid-template-columns: minmax(70px, 1fr) 44px 30px 28px;
     }
   }
   @container (max-width: 460px) {
