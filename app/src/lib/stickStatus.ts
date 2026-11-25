@@ -63,16 +63,28 @@ export interface TopbarStick {
   volume: string;
   name: string;
   status: StickStatus;
+  progress: string | null;
   others: number;
+}
+
+export function syncProgressText(sync: StickSyncSnapshot, volume: string): string | null {
+  if (sync.volumePath !== volume || sync.stage !== 'writing' || !sync.progress || sync.progress.total <= 0) return null;
+  return `${sync.progress.done}/${sync.progress.total}`;
 }
 
 export function stickLabel(volume: string): string {
   return volume.replace(/\\/g, '/').split('/').pop() || volume;
 }
 
-export function topbarStick(sticks: { volume: string; status: StickStatus }[]): TopbarStick | null {
+export function topbarStick(sticks: { volume: string; status: StickStatus }[], sync?: StickSyncSnapshot): TopbarStick | null {
   const attention = sticks.filter((s) => s.status.kind !== 'idle');
   if (attention.length === 0) return null;
   const first = [...attention].sort((a, b) => URGENCY.indexOf(a.status.kind) - URGENCY.indexOf(b.status.kind))[0];
-  return { volume: first.volume, name: stickLabel(first.volume), status: first.status, others: attention.length - 1 };
+  return {
+    volume: first.volume,
+    name: stickLabel(first.volume),
+    status: first.status,
+    progress: sync ? syncProgressText(sync, first.volume) : null,
+    others: attention.length - 1,
+  };
 }

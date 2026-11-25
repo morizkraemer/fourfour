@@ -8,7 +8,7 @@ import {
   type SyncTarget,
   type UsbSyncPlan,
 } from '../services/tauri.svelte.ts';
-import { loadCapacity, sticks } from './sticks.svelte.ts';
+import { loadCapacity, markStickSynced, stickEdited, sticks } from './sticks.svelte.ts';
 import { syncFailureText } from '../lib/userErrors.ts';
 import { stickSelection } from '../lib/stickEdits.ts';
 import { planChanges, stickStatus, type StickStatus } from '../lib/stickStatus.ts';
@@ -31,6 +31,7 @@ export function stickSyncTarget(volumePath: string): SyncTarget {
 export interface StickPendingPlan {
   changes: number;
   adds: number;
+  addedTrackIds: number[];
   removes: number;
   fits: boolean | null;
   bytesNeeded: number;
@@ -66,6 +67,7 @@ function rememberPlan(volumePath: string, plan: UsbSyncPlan) {
   stickPending.byPath[volumePath] = {
     changes: planChanges(plan),
     adds: plan.add.length,
+    addedTrackIds: plan.add.flatMap((t) => (t.track_id === null ? [] : [t.track_id])),
     removes: plan.remove.length,
     fits: plan.fits,
     bytesNeeded: plan.bytes_needed,
@@ -107,7 +109,7 @@ export function unwatchSticksExcept(volumePaths: string[]) {
 
 export function statusOfStick(volumePath: string): StickStatus {
   const plan = stickPending.byPath[volumePath];
-  const edited = sticks.editedSinceSync[volumePath] === true;
+  const edited = stickEdited(volumePath);
   return stickStatus(volumePath, stickSync, plan ? { ...plan, edited } : edited ? { changes: 0, fits: null, edited } : null);
 }
 
@@ -200,7 +202,7 @@ async function writeStick(volumePath: string) {
       stickSync.error = syncFailureText(report?.error ?? 'The sync did not report a result.', report?.error_kind ?? null);
     } else {
       stickSync.stage = 'done';
-      delete sticks.editedSinceSync[volumePath];
+      markStickSynced(volumePath);
     }
   } catch (err) {
     console.info('sync_usb_many failed:', err);

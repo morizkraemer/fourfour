@@ -1,0 +1,65 @@
+{
+  "id": "stick-ui-r6",
+  "title": "Stick UI round 6: whole layout redone, 2 directions",
+  "question": "Model: everything on a stick follows your library, no per-playlist control. A row only speaks when it is an exception: waiting to sync, paused (the old copied once, a rare right-click action), made elsewhere. One flat list, no sections, no status column. Rec: layout 2 (split): status, playlists and space in one column, tracks of the selected playlist beside it, no inspector, no empty page. Layout 1 keeps the list plus inspector. 1. Layout 1 or 2? 2. Is 'paused' with Pause updates / Resume updates in the right-click menu enough, or do you want a visible control?",
+  "url": "/lab.html",
+  "check": "- Peak Time is the one waiting to sync\n- Closing and New this week are paused\n- Stick is nearly full: 600 MB free, bar amber\n- Narrow shots are a 260px panel\n- All tracks row is now Single tracks, last in the list",
+  "media": "/data/cards/stick-ui-r6/media/l1-page.png",
+  "gallery": [
+    {
+      "url": "/data/cards/stick-ui-r6/media/l1-page.png",
+      "label": "1",
+      "thumb": "/data/cards/stick-ui-r6/media/l1-page.png.thumb.webp"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l2-page.png",
+      "label": "2",
+      "thumb": "/data/cards/stick-ui-r6/media/l2-page.png.thumb.webp"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l1-panel.png",
+      "label": "1-panel"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l2-panel.png",
+      "label": "2-panel"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l1-narrow.png",
+      "label": "1-narrow"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l2-narrow.png",
+      "label": "2-narrow"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l2-paused-open.png",
+      "label": "2-paused-open",
+      "thumb": "/data/cards/stick-ui-r6/media/l2-paused-open.png.thumb.webp"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l1-menu.png",
+      "label": "1-menu",
+      "thumb": "/data/cards/stick-ui-r6/media/l1-menu.png.thumb.webp"
+    },
+    {
+      "url": "/data/cards/stick-ui-r6/media/l2-page-plus-panel.png",
+      "label": "2-page-plus-panel",
+      "thumb": "/data/cards/stick-ui-r6/media/l2-page-plus-panel.png.thumb.webp"
+    }
+  ],
+  "options": [
+    {
+      "key": "1",
+      "label": "List plus inspector"
+    },
+    {
+      "key": "2",
+      "label": "Split (rec)"
+    }
+  ],
+  "rank": 100,
+  "status": "open",
+  "round": 1,
+  "created": "2026-11-25T07:53:12.235Z"
+}
