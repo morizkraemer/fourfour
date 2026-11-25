@@ -110,3 +110,17 @@ Built:
 - A playlist that appears in a synced folder is held and asked ("Add 'X' to MK stick?", Add / Not now) and kept out of the sync (`excluded` on the sync selection). A direct add answers itself: it shows "Waiting to sync" with Undo for 5 s, then writes.
 - Big syncs (over 50 tracks or 1 GB) show "Syncing N tracks" with Cancel for 5 s first. Idle after a write reads "Safe to eject".
 - Stored per stick id in localStorage (`fourfour.sticks.asks`): automatic on/off, playlists already answered. No library schema or USB format change.
+
+## Stick setup redesign (2026-11-25, branch `stick-setup`, lab card `stick-setup`)
+Merlin on card `stick-asks`: "i dont like the layout of the setup modal. let fable redesign it for better more intuitive layout and copy". The rest of stick asks stands.
+
+Same job, new layout and copy (`app/src/modules/StickSetupDialog.svelte`, copy in `app/src/lib/stickAsks.ts` `setupOutcome`):
+- Split like the round 6 stick page: the stick on the left (Space, On it now, Keep updated automatically), the playlists on the right (search, scrolling list, "N picked"). One footer line says what the main button will do, next to Not now and the one primary button.
+- Title "Set up NAME", lead "This stick is new to fourfour. Pick the playlists to put on it."
+- Space: bar with the stick's used share and the picked share, "X free of Y", then "Z free after sync". Too much picked: bar and text turn amber, "1.1 GB picked - too much".
+- On it now: "4 tracks from other apps" + "They stay. fourfour never deletes music it did not put there." or "No music from other apps".
+- Keep updated automatically (switch, on): "Syncs when you plug it in and when its playlists change." Off: "Changes wait until you press Sync."
+- Footer, first line: "Nothing picked. The stick starts empty, add playlists any time." (button "Set up stick") / "Copies 14 tracks (630.0 MB) to NAME." (button "Set up and sync") / "Won't fit: 24 tracks need 1.1 GB, 600 MB free. Pick fewer playlists." (button disabled). Second line, always: "Nothing is written until you confirm. Not now leaves the stick untouched."
+- A picked folder shows its playlists ticked and dimmed, since they come with it. Search flattens the list. Under 640px wide the columns stack (playlists first) and the footer line sits above the buttons.
+- Fixed on the way: the picked size read a field the track store does not have (showed "NaN KB" and never said "won't fit").
+- Alternative behind `?exp=stick-setup:b`: the same parts in one 460px column. Recommended: the split (default). Remove the flag when Merlin picks.

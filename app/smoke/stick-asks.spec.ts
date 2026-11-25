@@ -124,15 +124,29 @@ const knownPrefs = (id: string, over: { auto?: boolean; acknowledged?: number[] 
   [id]: { auto: over.auto ?? true, acknowledged: over.acknowledged ?? ALL_IDS, declined: [] },
 });
 
-const test = base.extend<{ sticks: Record<string, SmokeStick>; prefs: Record<string, unknown> }>({
+const MANY_NAMES = ['Berlin', 'Hamburg', 'Lisbon', 'Leipzig', 'Open air', 'Afterhours', 'Radio', 'B2B', 'Vinyl rips', 'Edits'];
+
+function manyPlaylists(count: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    id: 100 + i,
+    name: `${MANY_NAMES[i % MANY_NAMES.length]} ${2019 + Math.floor(i / MANY_NAMES.length)}`,
+    track_ids: Array.from({ length: 3 + (i % 9) }, (_, k) => ((i + k * 5) % 24) + 1),
+    parent_id: 0,
+    is_folder: false,
+  }));
+}
+
+const test = base.extend<{ sticks: Record<string, SmokeStick>; prefs: Record<string, unknown>; extraPlaylists: number; query: string }>({
   sticks: [{}, { option: true }],
   prefs: [{}, { option: true }],
-  page: async ({ page, sticks, prefs }, use) => {
+  extraPlaylists: [0, { option: true }],
+  query: ['', { option: true }],
+  page: async ({ page, sticks, prefs, extraPlaylists, query }, use) => {
     await page.exposeFunction('__smokeAnalysis', (trackId: number) => {
       const t = STATE.tracks.find((x) => x.id === trackId)!;
       return mockAnalysisData(t.id, t.duration_secs, t.tempo, t.key);
     });
-    await page.addInitScript(installTauriMock, STATE);
+    await page.addInitScript(installTauriMock, { ...STATE, playlists: [...STATE.playlists, ...manyPlaylists(extraPlaylists)] });
     await page.addInitScript(
       (seed) => {
         (window as unknown as SmokeWindow).__smokeSticks = seed.sticks;
@@ -145,7 +159,7 @@ const test = base.extend<{ sticks: Record<string, SmokeStick>; prefs: Record<str
       { sticks, prefs }
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto(`/${query}`);
     await page.locator('[data-track-row]').first().waitFor();
     await use(page);
   },
@@ -155,6 +169,7 @@ test.use({ deviceScaleFactor: 2 });
 
 const stickRow = (page: Page, path: string) => page.locator(`[data-drop-stick-path="${path}"][data-drop-surface="row"]`);
 const setup = (page: Page) => page.locator('[data-stick-setup]');
+const outcome = (page: Page) => page.locator('[data-setup-outcome]');
 const invokes = (page: Page) =>
   page.evaluate(() => (window as unknown as SmokeWindow).__smokeInvokes.map((i) => i.cmd));
 
@@ -162,6 +177,7 @@ async function shot(target: Page | Locator, name: string) {
   if (!OUT) return;
   mkdirSync(OUT, { recursive: true });
   await target.screenshot({ path: join(OUT, `asks-${name}.png`) });
+  if (name.startsWith('setup-') && 'locator' in target) await target.locator('.ff-dialog').screenshot({ path: join(OUT, `crop-${name}.png`) });
 }
 
 async function openStick(page: Page, path: string) {
@@ -171,13 +187,15 @@ async function openStick(page: Page, path: string) {
 }
 
 test.describe('blank stick', () => {
-  test.use({ sticks: { [MK_BLANK]: stick({ stickId: null }) }, prefs: { ...knownPrefs('x') } });
+  test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, free: 62.4 * GB }) }, prefs: { ...knownPrefs('x') } });
 
   test('plug-in opens setup; nothing is written until the user confirms', async ({ page }) => {
     await expect(setup(page)).toBeVisible();
-    await expect(setup(page)).toContainText('Nothing is written until you confirm');
-    await expect(setup(page).locator('[data-setup-foreign]')).toHaveCount(0);
-    await expect(page.locator('[data-setup-auto]')).toHaveAttribute('aria-checked', 'true');
+    await expect(outcome(page)).toContainText('Nothing is written until you confirm. Not now leaves the stick untouched.');
+    await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
+    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('No music from other apps');
+    await expect(page.locator('[data-setup-auto] [role="switch"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(setup(page).locator('[aria-checked="true"][data-setup-playlist]')).toHaveCount(0);
     expect(await invokes(page)).not.toContain('sync_usb_many');
     expect(await invokes(page)).not.toContain('stick_add_playlists');
     await page.waitForTimeout(400);
@@ -185,7 +203,9 @@ test.describe('blank stick', () => {
 
     await page.locator('[data-setup-playlist="1"]').click();
     await page.locator('[data-setup-playlist="2"]').click();
-    await expect(page.locator('[data-setup-space]')).toContainText('tracks');
+    await expect(outcome(page)).toContainText('Copies 14 tracks (630.0 MB) to MK_BLANK.');
+    await expect(page.locator('[data-setup-picked]')).toHaveText('2 picked');
+    await expect(page.locator('[data-setup-after]')).toContainText('free after sync');
     await shot(page, 'setup-blank-picked');
 
     await page.getByRole('button', { name: 'Set up and sync' }).click();
@@ -214,10 +234,72 @@ test.describe('stick from Rekordbox', () => {
 
   test('setup says the other content stays', async ({ page }) => {
     await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4 tracks from other apps');
-    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('never deleted');
+    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('fourfour never deletes music it did not put there');
     await page.waitForTimeout(400);
     await shot(page, 'setup-rekordbox');
     expect(await invokes(page)).not.toContain('sync_usb_many');
+  });
+});
+
+test.describe('setup: stick too small', () => {
+  test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
+
+  test('says it will not fit and blocks the main action', async ({ page }) => {
+    await page.locator('[data-setup-playlist="1"]').click();
+    await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'ready');
+    await page.locator('[data-setup-playlist="9"]').click();
+    await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
+    await expect(outcome(page)).toContainText("Won't fit: 24 tracks need 1.1 GB, 600 MB free. Pick fewer playlists.");
+    await expect(page.getByRole('button', { name: 'Set up and sync' })).toBeDisabled();
+    await page.mouse.move(40, 40);
+    await shot(page, 'setup-wont-fit');
+    await page.locator('[data-setup-playlist="9"]').click();
+    await expect(page.getByRole('button', { name: 'Set up and sync' })).toBeEnabled();
+  });
+});
+
+test.describe('setup: many playlists', () => {
+  test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, free: 62.4 * GB }) }, prefs: {}, extraPlaylists: 60 });
+
+  test('the list scrolls, search narrows it, a folder carries its playlists', async ({ page }) => {
+    await expect(setup(page).locator('[data-setup-playlist]')).toHaveCount(69);
+    const dialog = await page.locator('.ff-dialog').boundingBox();
+    expect(dialog!.height).toBeLessThan(620);
+    await page.locator('[data-setup-playlist="6"]').click();
+    await expect(page.locator('[data-setup-playlist="7"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-setup-picked]')).toHaveText('2 picked');
+    await page.mouse.move(40, 40);
+    await shot(page, 'setup-many');
+    await setup(page).getByRole('searchbox').fill('hamb');
+    await expect(setup(page).locator('[data-setup-playlist]')).toHaveCount(6);
+    await page.locator('[data-setup-playlist="101"]').click();
+    await expect(page.locator('[data-setup-picked]')).toHaveText('3 picked');
+    await shot(page, 'setup-many-search');
+    await setup(page).getByRole('searchbox').fill('zzz');
+    await expect(setup(page)).toContainText('No playlist called "zzz"');
+  });
+
+  test('narrow window stacks the columns and keeps the actions in view', async ({ page }) => {
+    await page.setViewportSize({ width: 560, height: 700 });
+    const dialog = (await page.locator('.ff-dialog').boundingBox())!;
+    expect(dialog.x).toBeGreaterThanOrEqual(0);
+    expect(dialog.x + dialog.width).toBeLessThanOrEqual(560);
+    expect(dialog.y + dialog.height).toBeLessThanOrEqual(700);
+    await expect(page.getByRole('button', { name: 'Set up stick' })).toBeInViewport();
+    await shot(page, 'setup-narrow');
+  });
+});
+
+test.describe('setup: stacked layout behind the flag', () => {
+  test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {}, query: '?exp=stick-setup:b' });
+
+  test('same parts in one column', async ({ page }) => {
+    await expect(setup(page)).toHaveAttribute('data-setup-layout', 'stack');
+    await page.locator('[data-setup-playlist="1"]').click();
+    await page.locator('[data-setup-playlist="2"]').click();
+    await expect(outcome(page)).toContainText('Copies 14 tracks');
+    await page.mouse.move(40, 40);
+    await shot(page, 'setup-b-rekordbox');
   });
 });
 

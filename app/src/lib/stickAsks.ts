@@ -63,3 +63,23 @@ export function setupSpace(
   const bytes = tracks.reduce((sum, t) => sum + (wanted.has(t.id) ? t.file_size : 0), 0);
   return { trackCount: wanted.size, bytes };
 }
+
+export type SetupLayout = 'split' | 'stack';
+
+export function setupLayoutFrom(search: string): SetupLayout {
+  const [name, value] = (new URLSearchParams(search).get('exp') ?? '').split(':');
+  return name === 'stick-setup' && value === 'b' ? 'stack' : 'split';
+}
+
+export interface SetupOutcome {
+  tone: 'idle' | 'ready' | 'blocked';
+  text: string;
+  action: string;
+}
+
+export function setupOutcome(pickedCount: number, trackCount: number, size: string, free: string, fits: boolean, stickName: string): SetupOutcome {
+  const tracks = `${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}`;
+  if (pickedCount === 0) return { tone: 'idle', text: 'Nothing picked. The stick starts empty, add playlists any time.', action: 'Set up stick' };
+  if (!fits) return { tone: 'blocked', text: `Won't fit: ${tracks} need ${size}, ${free} free. Pick fewer playlists.`, action: 'Set up and sync' };
+  return { tone: 'ready', text: `Copies ${tracks} (${size}) to ${stickName}.`, action: 'Set up and sync' };
+}
