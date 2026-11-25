@@ -30,7 +30,7 @@ async function withSticks(page: Page, width = 1440, height = 900) {
     localStorage.setItem(key, '1');
     localStorage.setItem('fourfour.organize.expanded', 'false');
   }, SMOKE_STICKS_KEY);
-  await page.reload();
+  await page.goto('/?exp=stick-layout:0');
   await page.locator('[data-track-row]').first().waitFor();
   await expect(stickRow(page, SANDISK)).toBeVisible();
 }

@@ -48,7 +48,11 @@ describe('stickLayoutFrom', () => {
   it('defaults to layout 2 without the flag or with another value', () => {
     expect(stickLayoutFrom('')).toBe(2);
     expect(stickLayoutFrom('?exp=stick-layout:3')).toBe(2);
-    expect(stickLayoutFrom('?exp=stick-keep:a')).toBe(2);
+  });
+
+  it('keeps the round 4 list behind stick-layout:0 and the stick-keep flags', () => {
+    expect(stickLayoutFrom('?exp=stick-layout:0')).toBeNull();
+    expect(stickLayoutFrom('?exp=stick-keep:a')).toBeNull();
   });
 });
 
