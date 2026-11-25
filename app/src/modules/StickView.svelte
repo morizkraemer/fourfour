@@ -19,6 +19,7 @@
     keepUpdatedSupported,
     keptAsIsSince,
     setKeepUpdated,
+    stickNeedsSetup,
   } from '../stores/sticks.svelte.ts';
   import { playStickTrack } from '../stores/player.svelte.ts';
   import { formatBytes, isStickSyncBusy, statusOfStick, stickPending, syncStick } from '../stores/stick-sync.svelte.ts';
@@ -80,7 +81,9 @@
     return library.activeVolume === volumePath ? library.usbPlaylists.filter((p) => !names.has(p.name)) : [];
   });
   const status = $derived(statusOfStick(volumePath));
+  const needsSetup = $derived(stickNeedsSetup(volumePath));
   const canSwitch = $derived(keepUpdatedSupported(volumePath));
+  const rowsCanWait = $derived(status.kind !== 'idle' && status.kind !== 'ask' && status.kind !== 'setup');
   const variant = $derived(canSwitch && !LAYOUT ? KEEP_VARIANT : null);
   const split = $derived(LAYOUT === 2 && !embedded);
   const activeRow = $derived(
@@ -121,12 +124,12 @@
     const since = keptAsIsSince(volumePath, playlistId);
     if (since) return `as of ${shortDate(since)}`;
     if (!canSwitch) return 'follows your library';
-    if (status.kind === 'idle' || !waiting.has(playlistId)) return 'up to date';
+    if (!rowsCanWait || !waiting.has(playlistId)) return 'up to date';
     return status.kind === 'syncing' ? 'updating' : 'waiting to sync';
   }
 
   function rowWaits(playlistId) {
-    return canSwitch && status.kind !== 'idle' && !keptAsIsSince(volumePath, playlistId) && waiting.has(playlistId);
+    return canSwitch && rowsCanWait && !keptAsIsSince(volumePath, playlistId) && waiting.has(playlistId);
   }
 
   function keep(playlistId, on) {
@@ -634,7 +637,7 @@
     {/if}
     {#if playlists.length === 0}
       <p class="ff-stickview__hint">
-        {embedded ? 'Drag a playlist here to put it on the stick.' : 'Drag a playlist from the sidebar to put it on this stick.'}
+        {needsSetup ? 'Set this stick up first, then choose the playlists to put on it.' : embedded ? 'Drag a playlist here to put it on the stick.' : 'Drag a playlist from the sidebar to put it on this stick.'}
       </p>
     {/if}
   </div>
@@ -849,7 +852,7 @@
       {/if}
       {#if playlists.length === 0}
         <p class="ff-stickview__hint">
-          {embedded ? 'Drag a playlist here to put it on the stick.' : 'Drag a playlist from the sidebar to put it on this stick.'}
+          {needsSetup ? 'Set this stick up first, then choose the playlists to put on it.' : embedded ? 'Drag a playlist here to put it on the stick.' : 'Drag a playlist from the sidebar to put it on this stick.'}
         </p>
       {/if}
       {#if onlyOnStick.length > 0}

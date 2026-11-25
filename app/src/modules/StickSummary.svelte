@@ -103,10 +103,28 @@
     </div>
   {/if}
   {#if stickId && part !== 'status'}
-    <label class="ff-sticksum__auto" data-stick-auto>
-      <input type="checkbox" checked={auto} onchange={(e) => toggleAutoSync(volumePath, e.currentTarget.checked)} />
-      <span>Keep updated automatically</span>
-    </label>
+    <span
+      class="ff-checkbox ff-sticksum__auto"
+      class:ff-checkbox--on={auto}
+      role="checkbox"
+      aria-checked={auto}
+      tabindex="0"
+      data-stick-auto
+      onclick={() => toggleAutoSync(volumePath, !auto)}
+      onkeydown={(e) => {
+        if (e.key === ' ') {
+          e.preventDefault();
+          toggleAutoSync(volumePath, !auto);
+        }
+      }}
+    >
+      <span class="ff-checkbox__box">
+        <svg class="ff-checkbox__icon" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+          <polyline points="2,5.5 4.2,7.5 8,2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <span class="ff-checkbox__label">Keep updated automatically</span>
+    </span>
   {/if}
 </div>
 
@@ -196,12 +214,8 @@
     font-size: var(--ff-type-body);
   }
   .ff-sticksum__auto {
-    display: flex;
-    align-items: center;
-    gap: var(--ff-space-3);
-    color: var(--ff-muted);
+    align-self: flex-start;
     font-size: var(--ff-type-caption);
-    cursor: pointer;
   }
   .ff-sticksum__space {
     display: flex;
