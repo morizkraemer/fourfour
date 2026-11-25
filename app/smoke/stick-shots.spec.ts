@@ -88,7 +88,13 @@ function intenso(): SmokeStick {
     playlists: [
       { id: 1, name: 'Warmup', track_count: 6 },
       { id: 2, name: 'Peak Time', track_count: 8 },
-      { id: 9, name: 'Hamburg Oct 2023', track_count: 26 },
+      { id: 9, name: 'Hamburg Oct 2023', track_count: 4, track_ids: [901, 902, 903, 904] },
+    ],
+    foreignTracks: [
+      { id: 901, title: 'Innerbloom (Edit)', artist: 'RÜFÜS DU SOL', key: '2A', bpm: 122, duration: 372, usb_path: '/Contents/RUFUS DU SOL/Innerbloom (Edit).mp3' },
+      { id: 902, title: 'Sun Rising Up', artist: 'Bedouin', key: '9A', bpm: 120, duration: 418, usb_path: '/Contents/Bedouin/Sun Rising Up.mp3' },
+      { id: 903, title: 'Drift', artist: 'Bicep', key: '5B', bpm: 128, duration: 415, usb_path: '/Contents/Bicep/Drift.mp3' },
+      { id: 904, title: 'Cirrus', artist: 'Bonobo', key: '11A', bpm: 123, duration: 352, usb_path: '/Contents/Bonobo/Cirrus.mp3' },
     ],
     last_sync: minutesAgo(2),
   };
@@ -208,6 +214,67 @@ test.describe('calm: one stick, in sync', () => {
     await shot(page, 'full-stick-left-plus-panel');
   });
 
+  test('keep updated boxes, picker cards, stick-only playlist rows, drag to library', async ({ page }) => {
+    await openStick(page, INTENSO);
+    await shot(view(page), 'list-keep-updated-boxes');
+    await view(page).locator('[data-stick-row="playlist"]').first().click();
+    const head = page.locator('[data-stick-playlist-header]');
+    await expect(head).toBeVisible();
+    await page.mouse.move(700, 600);
+    await shot(head, 'header-keep-updated-on');
+    await head.locator('[data-keep-updated]').click();
+    await expect(head.locator('[data-keep-note]')).toContainText('as of');
+    await page.mouse.move(700, 600);
+    await shot(head, 'header-keep-updated-off');
+    await head.getByRole('button', { name: 'INTENSO' }).click();
+    await expect(view(page).locator('[data-row-note]').first()).toContainText('as of');
+    await page.mouse.move(700, 600);
+    await shot(view(page), 'list-keep-updated-mixed');
+    await view(page).locator('[data-stick-row="playlist"]').first().locator('[data-keep-updated]').click();
+    await expect(view(page).locator('[data-row-note]').first()).not.toContainText('as of');
+    await view(page).locator('[data-stick-row="foreign"]').first().click();
+    await expect(view(page).locator('[data-stick-track]')).toHaveCount(4);
+    await page.mouse.move(700, 600);
+    await shot(page, 'full-stick-only-playlist');
+    const row = view(page).locator('[data-stick-track]').nth(1);
+    const a = (await row.boundingBox())!;
+    const target = page.locator('[data-drop-library]');
+    const b = (await target.boundingBox())!;
+    await page.mouse.move(a.x + 120, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 130, a.y + a.height / 2 + 6);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
+    await expect(target).toHaveClass(/drag-over/);
+    await shot(page, 'full-stick-drag-to-library');
+    await page.mouse.up();
+    await expect(page.locator('[data-stick-notice]')).toBeVisible();
+    await page.mouse.move(700, 600);
+    await shot(view(page), 'after-import-notice');
+    await stickRow(page, INTENSO).hover();
+    await stickRow(page, INTENSO).locator('.ff-sbrow__action').click();
+    const panel = page.locator('.ff-organize--expanded');
+    await expect(panel.locator('[data-stick-board]')).toBeVisible();
+    await page.mouse.move(700, 600);
+    await shot(panel, 'panel-with-status-line');
+    await panel.getByTitle('Back to destinations (Esc)').click();
+    await expect(panel.locator('.ff-picker__sticks')).toBeVisible();
+    await page.mouse.move(700, 600);
+    await shot(panel.locator('.ff-picker__sticks'), 'picker-stick-cards');
+  });
+
+  test('narrow docked panel keeps one header line', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('fourfour.organize.width', '260'));
+    await page.reload();
+    await page.locator('[data-track-row]').first().waitFor();
+    await stickRow(page, INTENSO).hover();
+    await stickRow(page, INTENSO).locator('.ff-sbrow__action').click();
+    const panel = page.locator('.ff-organize--expanded');
+    await expect(panel.locator('[data-stick-board]')).toBeVisible();
+    await page.mouse.move(700, 600);
+    await shot(panel, 'panel-narrow');
+    await shot(page, 'full-library-plus-narrow-panel');
+  });
+
   test('stick playlist: row hover, context menu, reorder', async ({ page }) => {
     await openStick(page, INTENSO);
     await view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Peak Time' }).click();
@@ -271,6 +338,15 @@ test.describe('mixed: three sticks', () => {
 
     await openStick(page, MK_BLACK);
     await shot(inspector(page), 'inspector-changes-waiting');
+    await stickRow(page, MK_BLACK).hover();
+    await stickRow(page, MK_BLACK).locator('.ff-sbrow__action').click();
+    const panel = page.locator('.ff-organize--expanded');
+    await expect(panel.locator('[data-stick-panel-status="pending"]')).toBeVisible();
+    await page.mouse.move(700, 600);
+    await shot(panel, 'panel-changes-waiting');
+    await shot(view(page), 'list-changes-waiting');
+    await page.keyboard.press('Shift+Tab');
+    await expect(panel).toHaveCount(0);
 
     await page.evaluate(() => ((window as unknown as SmokeWindow).__smokeHoldSync = true));
     await inspector(page).getByRole('button', { name: 'Sync now' }).click();

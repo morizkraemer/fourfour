@@ -33,6 +33,7 @@ export interface SmokeWindow {
   __smokeReleaseDetail: (() => void) | null;
   __smokeLabelChanges: { id: number; rating: number | null; color: string | null }[];
   __smokeSticks: Record<string, SmokeStick>;
+  __smokeImported?: string[];
   __smokeHoldSync: boolean;
   __smokeReleaseSync: (() => void) | null;
   __smokeFailSync: string | null;
@@ -45,7 +46,8 @@ export interface SmokeStick {
   contents: { stick_id: string; track_ids: number[]; playlist_ids: number[]; kept_as_is?: { playlist_id: number; as_of: string; track_ids: number[] }[] };
   written: number[];
   foreign: number;
-  playlists: { id: number; name: string; track_count: number }[];
+  playlists: { id: number; name: string; track_count: number; track_ids?: number[] }[];
+  foreignTracks?: { id: number; title: string; artist: string; key: string; bpm: number; duration: number; usb_path: string }[];
   last_sync: string | null;
 }
 
@@ -122,8 +124,13 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
             foreign: 2,
             playlists: [
               { id: 1, name: 'Peak Time', track_count: 3 },
-              { id: 2, name: 'RB Warmup Edits', track_count: 18 },
+              { id: 2, name: 'RB Warmup Edits', track_count: 3, track_ids: [901, 902, 903] },
               { id: 3, name: 'Hamburg Oct 2023', track_count: 26 },
+            ],
+            foreignTracks: [
+              { id: 901, title: 'Innerbloom (Edit)', artist: 'RÜFÜS DU SOL', key: '2A', bpm: 122, duration: 372, usb_path: '/Contents/RUFUS DU SOL/Innerbloom (Edit).mp3' },
+              { id: 902, title: 'Sun Rising Up', artist: 'Bedouin', key: '9A', bpm: 120, duration: 418, usb_path: '/Contents/Bedouin/Sun Rising Up.mp3' },
+              { id: 903, title: 'Drift', artist: 'Bicep', key: '5B', bpm: 128, duration: 415, usb_path: '/Contents/Bicep/Drift.mp3' },
             ],
             last_sync: minutesAgo(2),
           },
@@ -414,21 +421,37 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
         const stick = stickAt(args.path);
         const onStick = tracks.filter((t) => stick.written.includes(t.id));
         return {
-          tracks: onStick.map((t) => ({
-            id: t.id,
-            title: t.title,
-            artist: t.artist,
-            album: t.album,
-            genre: t.genre,
-            key: t.key,
-            bpm: t.tempo / 100,
-            duration: t.duration_secs,
-            usb_path: `/Contents/${t.artist}/${t.title}.mp3`,
-          })),
+          tracks: [
+            ...onStick.map((t) => ({
+              id: t.id,
+              title: t.title,
+              artist: t.artist,
+              album: t.album,
+              genre: t.genre,
+              key: t.key,
+              bpm: t.tempo / 100,
+              duration: t.duration_secs,
+              usb_path: `/Contents/${t.artist}/${t.title}.mp3`,
+            })),
+            ...(stick.foreignTracks ?? []).map((t) => ({ ...t, album: '', genre: '' })),
+          ],
           playlists: stick.playlists,
           last_sync: stick.last_sync
             ? { at: stick.last_sync, report: { tracks_added: 0, tracks_updated: 0, tracks_replaced: 0, tracks_removed: 0, tracks_unchanged: onStick.length } }
             : null,
+        };
+      }
+      case 'import_stick_tracks': {
+        const stick = stickAt(args.path);
+        const known = (stick.foreignTracks ?? []).filter((t) => args.usbPaths.includes(t.usb_path) && t.title === 'Drift');
+        const fresh = (stick.foreignTracks ?? []).filter((t) => args.usbPaths.includes(t.usb_path) && t.title !== 'Drift');
+        w.__smokeImported = [...(w.__smokeImported ?? []), ...fresh.map((t) => t.usb_path)];
+        return {
+          imported: fresh.length,
+          already_in_library: known.length,
+          added_to_playlist: args.playlistId == null ? 0 : fresh.length + known.length,
+          copied_bytes: fresh.length * 9_000_000,
+          not_on_stick: 0,
         };
       }
       case 'plan_usb_sync':

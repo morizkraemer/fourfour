@@ -579,7 +579,7 @@ interface StickTrackMenuOptions {
 
 export function stickTrackRemoveLabel(scope: 'all' | 'playlist', count: number): string {
   const what = count === 1 ? '' : `${count} `;
-  return scope === 'all' ? `Remove ${what}from stick` : `Remove ${what}from this playlist on the stick`;
+  return scope === 'all' ? `Remove ${what}from stick` : `Remove ${what}from playlist`;
 }
 
 export function buildStickTrackMenuItems(opts: StickTrackMenuOptions): MenuItem[] {
