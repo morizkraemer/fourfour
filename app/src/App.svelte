@@ -44,9 +44,9 @@
     confirmAnalysisPrompt,
     dismissAnalysisPrompt,
   } from './stores/library.svelte.ts';
-  import { sticks } from './stores/sticks.svelte.ts';
+  import { noteStickFingerprint, sticks } from './stores/sticks.svelte.ts';
   import { watchStick, unwatchSticksExcept, stickProblemView } from './stores/stick-sync.svelte.ts';
-  import { stickSelection } from './lib/stickEdits.ts';
+  import { stickFingerprint } from './lib/stickEdits.ts';
   import { fileDrop, hoverFileDrop, clearFileDropHover, importDroppedPaths } from './stores/file-drop.svelte.ts';
   import { selectionCount } from './stores/selection.svelte.ts';
   import { getIsTauri } from './services/tauri.svelte.ts';
@@ -70,8 +70,9 @@
     for (const volume of library.volumes) {
       const contents = sticks.byPath[volume];
       if (!contents) continue;
-      const followed = contents.playlist_ids.map((id) => library.playlists.find((p) => p.id === id)?.track_ids ?? []);
-      watchStick(volume, JSON.stringify([stickSelection(contents), followed]));
+      const fingerprint = stickFingerprint(contents, (id) => library.playlists.find((p) => p.id === id)?.track_ids);
+      noteStickFingerprint(volume, fingerprint);
+      watchStick(volume, fingerprint);
     }
   });
 

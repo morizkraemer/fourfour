@@ -47,3 +47,15 @@ export function stickSelection(contents: { track_ids: number[]; playlist_ids: nu
     ),
   };
 }
+
+export function stickFingerprint(
+  contents: { track_ids: number[]; playlist_ids: number[]; kept_as_is?: KeptList[] } | undefined,
+  libraryTrackIds: (playlistId: number) => number[] | undefined
+): string {
+  const all = [...(contents?.track_ids ?? [])].sort((a, b) => a - b);
+  const lists = (contents?.playlist_ids ?? []).map((id) => [
+    id,
+    playlistTracksOnStick(id, libraryTrackIds(id) ?? [], contents?.kept_as_is),
+  ]);
+  return JSON.stringify([all, lists]);
+}
