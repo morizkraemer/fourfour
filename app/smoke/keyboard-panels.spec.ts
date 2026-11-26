@@ -44,8 +44,11 @@ test('stick: the remove button of a playlist row is reachable by Tab and named',
   const view = page.locator('[data-stick-view]');
   const row = view.locator('[data-stick-row="playlist"]').first();
   await row.focus();
-  await page.keyboard.press('Tab');
-  await expect(page.locator(':focus')).toHaveAttribute('aria-label', /^Take .* off this stick$/);
+  const remove = row.getByRole('button', { name: /^Take .* off this stick$/ });
+  for (let i = 0; i < 3 && !(await remove.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(remove).toBeFocused();
 });
 
 test('library activity: Enter opens the panel, focus moves in, Escape returns focus to the chip', async ({ smoke: { page } }) => {

@@ -1,5 +1,7 @@
 import { addTracksToPlaylist, library } from './library.svelte.ts';
-import { addPlaylistsToStick, addTracksToStickAll, stickName, stickPlaylistIds } from './sticks.svelte.ts';
+import { addPlaylistsToStick, addTracksToStickAll, stickName, stickNeedsSetup, stickPlaylistIds } from './sticks.svelte.ts';
+import { requestStickSetup } from './stick-asks.svelte.ts';
+import { noteDirectAdd } from './stick-sync.svelte.ts';
 import { dnd } from './dnd.svelte.ts';
 import { playlistIdsInSelection } from '../lib/playlistSelection.ts';
 import { stickDropLabel } from '../lib/stickDrop.ts';
@@ -71,6 +73,10 @@ function firstCover(trackIds: number[]): FlashCover | null {
 
 /** Puts dragged tracks on a destination card without opening it; duplicates are skipped. */
 export async function dropTracksOnCard(target: CardDropTarget, trackIds: number[]): Promise<number> {
+  if (target.kind === 'stick' && stickNeedsSetup(target.volumePath)) {
+    requestStickSetup(target.volumePath);
+    return 0;
+  }
   const requested = new Set(trackIds).size;
   const added =
     target.kind === 'playlist'
@@ -87,7 +93,12 @@ export function playlistDropConfirmation(added: number, copied = false): string 
 
 /** Puts playlists on a stick, following the library ("Keep updated"); also how a playlist is copied from another stick. */
 export async function dropPlaylistsOnStick(volumePath: string, playlistIds: number[], copied = false): Promise<number> {
+  if (stickNeedsSetup(volumePath)) {
+    requestStickSetup(volumePath, playlistIds);
+    return 0;
+  }
   const added = await addPlaylistsToStick(volumePath, playlistIds);
+  if (added > 0) noteDirectAdd(volumePath, playlistIds, library.playlists);
   const playlist = library.playlists.find((p) => p.id === playlistIds[0]);
   const cover = added > 0 && playlist ? firstCover(playlist.track_ids) : null;
   showFlash(cardKey({ kind: 'stick', volumePath }), playlistDropConfirmation(added, copied), added, cover);

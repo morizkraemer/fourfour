@@ -46,6 +46,20 @@ test.describe('library list', () => {
     await expect(list(page)).toBeFocused();
   });
 
+  test('the focus ring follows keyboard moves and goes away on a mouse click', async ({ smoke: { page } }) => {
+    await rows(page).first().click();
+    await list(page).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const ring = (row: ReturnType<typeof rows>) => row.evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(await ring(rows(page).nth(2))).toBe('solid');
+    await rows(page).nth(0).click();
+    await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
+    expect(await ring(rows(page).nth(0))).toBe('none');
+    await page.keyboard.press('ArrowDown');
+    expect(await ring(rows(page).nth(1))).toBe('solid');
+  });
+
   test('F6 lands on the list, arrows move and select, Shift extends, Enter loads', async ({ smoke: { page } }) => {
     await focusList(page);
     await expect(list(page)).toHaveAttribute('aria-multiselectable', 'true');

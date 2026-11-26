@@ -558,6 +558,8 @@
     return ids;
   }
 
+  let pointerFocus = $state(false);
+
   function onBodyPointerDown(e) {
     if (e.button !== 0) return;
     if (e.target.closest('[data-track-row]')) return;
@@ -965,8 +967,13 @@
         aria-label="Tracks"
         aria-multiselectable="true"
         aria-activedescendant={cursorIndex >= firstRow && cursorIndex < endRow && !booting ? rowId(cursorIndex) : undefined}
-        onkeydown={onListKeydown}
+        data-pointer-focus={pointerFocus ? '' : undefined}
+        onkeydown={(e) => {
+          pointerFocus = false;
+          onListKeydown(e);
+        }}
         ondragover={(e) => e.preventDefault()}
+        onpointerdowncapture={() => (pointerFocus = true)}
         onpointerdown={onBodyPointerDown}
         onselectstart={(e) => e.preventDefault()}
       >
@@ -1068,7 +1075,7 @@
 {/if}
 
 <DragGhost
-  visible={dnd.kind === 'tracks'}
+  visible={dnd.kind === 'tracks' && !library.volumes.includes(dnd.dragOriginSourceId ?? '')}
   label={dnd.ghostLabel}
   count={dnd.ghostCount}
   x={dnd.pointerX}
@@ -1127,7 +1134,7 @@
   .ff-table__body:focus {
     outline: none;
   }
-  .ff-table__body:focus-visible .ff-table__row[data-cursor] {
+  .ff-table__body:focus-visible:not([data-pointer-focus]) .ff-table__row[data-cursor] {
     outline: 1px solid var(--ff-accent);
     outline-offset: -1px;
   }
