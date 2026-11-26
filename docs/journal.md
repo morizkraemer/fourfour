@@ -943,3 +943,5 @@
 2026-11-26 05:07 orch-worker Q81 cost: $4.5717 (fable) — ✅ **Done** - That notice is the old wait loop being stopped; it was watching the first smoke run that timed out. - Nothing changes: head `c0bd739`, card `stick- [branch stick-setup-r2]
 2026-11-26 05:07 orchestrator Q81 stick-setup-r2 done [c0bd739] ($4.57): setup dialog one column, footer line only, auto switch moved to stick view; posted as round 2 on card stick-setup (new format), stick-setup-r2 closed
 2026-11-26 05:08 orchestrator Merlin on stick-setup r2: still not liked, copy / concept unclear to Rekordbox users, try different versions. Q82 spawn: 3 copy/framing versions, fable medium, $6 cap, branch stick-setup-r3 (round 3 on same card)
+2026-11-26 05:26 orch-worker Q82 cost: $3.1308 (fable) — RESULT: head `d906fe1` on `stick-setup-r3`, round 3 posted on card `stick-setup` (backlog). ✅ **Done** - 3 copy versions behind `?exp=stick-setup:a|b|c`; no fla [branch stick-setup-r3]
+2026-11-26 05:27 orchestrator Q82 stick-setup-r3 done [d906fe1] ($3.13): 3 copy versions (Link / Like Export / 3 steps) as round 3 on card stick-setup, rec C
