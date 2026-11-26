@@ -5,8 +5,10 @@ import {
   effectivePlaylistIds,
   isBigSync,
   planSignature,
+  setupCopy,
   setupOutcome,
   setupSpace,
+  setupVariantFrom,
   unconfirmedPlaylistIds,
   type PlaylistNode,
 } from './stickAsks.ts';
@@ -93,5 +95,35 @@ describe('setup dialog copy', () => {
     const outcome = setupOutcome(1, 24, '1.1 GB', '600 MB', false);
     expect(outcome.tone).toBe('blocked');
     expect(outcome.text).toBe("Won't fit: 1.1 GB picked, 600 MB free.");
+  });
+});
+
+describe('setupCopy', () => {
+  const ready = setupOutcome(2, 14, '630.0 MB', '11.2 GB', true);
+  const copy = (flag: string, base = ready) => setupCopy(setupVariantFrom(`?exp=stick-setup:${flag}`), 'MK', 4, base, 14, '630.0 MB', '11.2 GB');
+
+  it('reads the version from the flag and falls back to the plain dialog', () => {
+    expect(setupVariantFrom('?exp=stick-setup:a')).toBe('link');
+    expect(setupVariantFrom('?exp=stick-setup:b')).toBe('export');
+    expect(setupVariantFrom('?exp=stick-setup:c')).toBe('steps');
+    expect(setupVariantFrom('?exp=stick-setup:z')).toBeNull();
+    expect(setupVariantFrom('')).toBeNull();
+    expect(copy('z')).toMatchObject({ title: 'Set up MK', lead: 'Pick the playlists to put on this stick.', foreign: 'The 4 tracks already on it stay.', outcome: ready });
+  });
+
+  it('names the button after what each version promises', () => {
+    expect(copy('a').outcome).toEqual({ tone: 'ready', text: 'Copies 14 tracks (630.0 MB) now. 11.2 GB free.', action: 'Link and copy' });
+    expect(copy('b').outcome).toEqual({ tone: 'ready', text: 'Exports 14 tracks (630.0 MB). 11.2 GB free.', action: 'Export and keep updated' });
+    expect(copy('c').outcome).toEqual({ tone: 'ready', text: 'fourfour copies them: 14 tracks, 630.0 MB of 11.2 GB free.', action: 'Copy to stick' });
+    expect(copy('c').nextStep).toBe('Change a playlist later: the stick updates when you plug it in.');
+  });
+
+  it('keeps the will-not-fit text and the empty start in every version', () => {
+    const blocked = setupOutcome(1, 24, '1.1 GB', '600 MB', false);
+    const idle = setupOutcome(0, 0, '0 KB', '11.2 GB', true);
+    for (const flag of ['a', 'b', 'c']) {
+      expect(copy(flag, blocked).outcome).toMatchObject({ tone: 'blocked', text: blocked.text, action: copy(flag).outcome.action });
+      expect(copy(flag, idle).outcome).toMatchObject({ tone: 'idle', action: 'Set up stick' });
+    }
   });
 });

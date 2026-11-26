@@ -76,3 +76,59 @@ export function setupOutcome(pickedCount: number, trackCount: number, size: stri
   if (!fits) return { tone: 'blocked', text: `Won't fit: ${size} picked, ${free} free.`, action: 'Set up and sync' };
   return { tone: 'ready', text: `Copies ${tracks} (${size}). ${free} free.`, action: 'Set up and sync' };
 }
+
+export type SetupVariant = 'link' | 'export' | 'steps';
+
+const SETUP_VARIANT_BY_FLAG: Record<string, SetupVariant> = { a: 'link', b: 'export', c: 'steps' };
+
+export function setupVariantFrom(search: string): SetupVariant | null {
+  const [name, value] = (new URLSearchParams(search).get('exp') ?? '').split(':');
+  return name === 'stick-setup' ? (SETUP_VARIANT_BY_FLAG[value] ?? null) : null;
+}
+
+export interface SetupCopy {
+  title: string;
+  lead: string;
+  pickStep: string;
+  nextStep: string;
+  foreign: string;
+  outcome: SetupOutcome;
+}
+
+export function setupCopy(variant: SetupVariant | null, name: string, foreignCount: number, base: SetupOutcome, trackCount: number, size: string, free: string): SetupCopy {
+  const tracks = `${trackCount} ${trackCount === 1 ? 'track' : 'tracks'}`;
+  const already = `The ${foreignCount} ${foreignCount === 1 ? 'track' : 'tracks'} already on it`;
+  const stay = `${already} ${foreignCount === 1 ? 'stays' : 'stay'}.`;
+  const ready = (text: string, action: string): SetupOutcome => (base.tone === 'idle' ? base : { ...base, action, text: base.tone === 'ready' ? text : base.text });
+  if (variant === 'link')
+    return {
+      title: `Link playlists to ${name}`,
+      lead: 'Pick playlists once. fourfour copies them to this stick, then keeps it matching those playlists every time you plug it in.',
+      pickStep: '',
+      nextStep: '',
+      foreign: `${already} ${foreignCount === 1 ? 'is' : 'are'} never touched.`,
+      outcome: ready(`Copies ${tracks} (${size}) now. ${free} free.`, 'Link and copy'),
+    };
+  if (variant === 'export')
+    return {
+      title: `Export to ${name}`,
+      lead: 'Like Export in Rekordbox, but only once. Change these playlists later and the stick updates when you plug it in.',
+      pickStep: '',
+      nextStep: '',
+      foreign: stay,
+      outcome: ready(`Exports ${tracks} (${size}). ${free} free.`, 'Export and keep updated'),
+    };
+  if (variant === 'steps')
+    return {
+      title: `Set up ${name}`,
+      lead: '',
+      pickStep: 'Pick the playlists for this stick.',
+      nextStep: 'Change a playlist later: the stick updates when you plug it in.',
+      foreign: stay,
+      outcome:
+        base.tone === 'idle'
+          ? { ...base, text: `fourfour copies them to the stick. ${free} free.` }
+          : ready(`fourfour copies them: ${tracks}, ${size} of ${free} free.`, 'Copy to stick'),
+    };
+  return { title: `Set up ${name}`, lead: 'Pick the playlists to put on this stick.', pickStep: '', nextStep: '', foreign: stay, outcome: base };
+}

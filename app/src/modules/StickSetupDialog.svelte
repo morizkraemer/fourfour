@@ -5,7 +5,9 @@
   import { setupAsk, closeStickSetup } from '../stores/stick-asks.svelte.ts';
   import { confirmStickSetup, formatBytes } from '../stores/stick-sync.svelte.ts';
   import { planUsbSync } from '../services/tauri.svelte.ts';
-  import { effectivePlaylistIds, setupOutcome, setupSpace } from '../lib/stickAsks.ts';
+  import { effectivePlaylistIds, setupCopy, setupOutcome, setupSpace, setupVariantFrom } from '../lib/stickAsks.ts';
+
+  const VARIANT = typeof location === 'undefined' ? null : setupVariantFrom(location.search);
 
   const SEARCH_FROM = 13;
 
@@ -22,9 +24,18 @@
   const need = $derived(setupSpace(library.playlists, picked, sizes));
   const wontFit = $derived(!!capacity && need.bytes > capacity.free_bytes);
   const included = $derived(new Set(effectivePlaylistIds(library.playlists, picked)));
-  const outcome = $derived(
-    setupOutcome(picked.length, need.trackCount, formatBytes(need.bytes), space?.free ?? '', !wontFit)
+  const copy = $derived(
+    setupCopy(
+      VARIANT,
+      name,
+      foreignCount,
+      setupOutcome(picked.length, need.trackCount, formatBytes(need.bytes), space?.free ?? '', !wontFit),
+      need.trackCount,
+      formatBytes(need.bytes),
+      space?.free ?? ''
+    )
   );
+  const outcome = $derived(copy.outcome);
 
   const tree = $derived.by(() => {
     const byParent = new Map();
@@ -78,18 +89,23 @@
   }
 </script>
 
-<Dialog open={volumePath !== null} title="Set up {name}" variant="wide" onClose={closeStickSetup}>
+<Dialog open={volumePath !== null} title={copy.title} variant="wide" onClose={closeStickSetup}>
   {#snippet body()}
     {#if volumePath}
-      <div class="ff-stick-setup" data-stick-setup>
-        <p class="ff-stick-setup__lead">
-          Pick the playlists to put on this stick.
+      <div class="ff-stick-setup" data-stick-setup data-setup-variant={VARIANT}>
+        {#snippet foreign()}
           {#if foreignCount > 0}
-            <span class="ff-stick-setup__foreign" data-setup-foreign={foreignCount}>
-              The {foreignCount} {foreignCount === 1 ? 'track' : 'tracks'} already on it {foreignCount === 1 ? 'stays' : 'stay'}.
-            </span>
+            <span class="ff-stick-setup__foreign" data-setup-foreign={foreignCount}>{copy.foreign}</span>
           {/if}
-        </p>
+        {/snippet}
+        {#if copy.pickStep}
+          <span class="ff-stick-setup__step" data-step="1">{copy.pickStep}</span>
+        {:else}
+          <p class="ff-stick-setup__lead" data-setup-lead>
+            {copy.lead}
+            {@render foreign()}
+          </p>
+        {/if}
         {#if tree.length >= SEARCH_FROM}
           <FilterInput bind:value={query} placeholder="Find a playlist" />
         {/if}
@@ -129,9 +145,20 @@
             </span>
           {/each}
         </div>
-        <span class="ff-stick-setup__outcome" class:ff-stick-setup__outcome--blocked={outcome.tone === 'blocked'} data-setup-outcome={outcome.tone}>
+        <span
+          class="ff-stick-setup__outcome"
+          class:ff-stick-setup__step={!!copy.nextStep}
+          class:ff-stick-setup__outcome--blocked={outcome.tone === 'blocked'}
+          data-step={copy.nextStep ? 2 : undefined}
+          data-setup-outcome={outcome.tone}
+        >
           {outcome.text}
         </span>
+        {#if copy.nextStep}
+          <span class="ff-stick-setup__step" data-step="3">
+            <span>{copy.nextStep} {@render foreign()}</span>
+          </span>
+        {/if}
       </div>
     {/if}
   {/snippet}
@@ -172,8 +199,31 @@
     margin: 0;
     line-height: 1.45;
   }
+  .ff-stick-setup__step {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--ff-text);
+    line-height: 1.4;
+  }
+  .ff-stick-setup__step::before {
+    content: attr(data-step);
+    flex: 0 0 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--ff-elev-hi);
+    color: var(--ff-text-mid);
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
   .ff-stick-setup__foreign {
     color: var(--ff-muted);
+  }
+  .ff-stick-setup[data-setup-variant] .ff-stick-setup__foreign {
+    display: block;
+    margin-top: 4px;
   }
   .ff-stick-setup__list {
     display: flex;

@@ -135,3 +135,13 @@ Merlin on card `stick-setup`: "now its a bit much". The split is gone; the dialo
 - Cut: left column, Space block and bar, "On it now" block, "N picked", section headings, the "Nothing is written until you confirm" line, the "folder" word on folder rows.
 - Keep updated automatically left the dialog: always on at setup, changed later with the switch in the stick view.
 - The `?exp=stick-setup:b` flag and the stacked variant are removed; this is the only layout.
+
+## Stick setup copy versions (2026-11-26, branch `stick-setup-r3`, lab card `stick-setup`)
+Merlin on round 2: "still dont like it. i think its the copy or something. think new user, what is this doing? the concept isnt familiar to rekordbox users. try some differetn versions".
+The concept to land: a stick is linked to playlists. Pick once, fourfour copies them, then keeps the stick matching them at every plug-in. Other music on the stick is never touched; nothing is written before the button.
+Three copy versions on the round 2 layout, behind `?exp=stick-setup:a|b|c` (no flag = round 2 as it was). Copy lives in `setupCopy` (`app/src/lib/stickAsks.ts`).
+- a, link: title "Link playlists to NAME". Lead "Pick playlists once. fourfour copies them to this stick, then keeps it matching those playlists every time you plug it in." Other music "The 4 tracks already on it are never touched." Footer "Copies 14 tracks (630.0 MB) now. 11.2 GB free." Button "Link and copy".
+- b, Rekordbox bridge: title "Export to NAME". Lead "Like Export in Rekordbox, but only once. Change these playlists later and the stick updates when you plug it in." Other music "The 4 tracks already on it stay." Footer "Exports 14 tracks (630.0 MB). 11.2 GB free." Button "Export and keep updated".
+- c, three steps: title "Set up NAME". 1 "Pick the playlists for this stick." (the list) 2 "fourfour copies them: 14 tracks, 630.0 MB of 11.2 GB free." 3 "Change a playlist later: the stick updates when you plug it in." Other music under step 3 "The 4 tracks already on it stay." Button "Copy to stick".
+- All three: other music sits on its own muted line; nothing picked keeps "Set up stick"; too much picked keeps the amber "Won't fit: 1.1 GB picked, 600 MB free." with the version's button disabled.
+- Recommended: c. It answers what this is, what the button does and what happens at the next plug-in as three lines in the order they happen, without leaning on Rekordbox words. Remove the flag and the two losers when Merlin picks.

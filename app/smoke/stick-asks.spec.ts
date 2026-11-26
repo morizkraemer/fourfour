@@ -259,6 +259,45 @@ test.describe('setup: stick too small', () => {
   });
 });
 
+const SETUP_VARIANTS = [
+  { flag: 'a', title: 'Link playlists to RB_STICK', action: 'Link and copy' },
+  { flag: 'b', title: 'Export to RB_STICK', action: 'Export and keep updated' },
+  { flag: 'c', title: 'Set up RB_STICK', action: 'Copy to stick' },
+];
+
+for (const variant of SETUP_VARIANTS) {
+  test.describe(`setup copy version ${variant.flag}`, () => {
+    test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
+
+    test('explains the link and says the other content stays', async ({ page }) => {
+      await page.goto(`/?exp=stick-setup:${variant.flag}`);
+      await expect(page.locator('.ff-dialog__title')).toHaveText(variant.title);
+      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4 tracks already on it');
+      await page.locator('[data-setup-playlist="1"]').click();
+      await page.locator('[data-setup-playlist="2"]').click();
+      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'ready');
+      await expect(outcome(page)).toContainText('14 tracks');
+      await expect(page.getByRole('button', { name: variant.action })).toBeEnabled();
+      await page.mouse.move(40, 40);
+      await shot(page, `setup-r3-${variant.flag}`);
+      expect(await invokes(page)).not.toContain('sync_usb_many');
+    });
+  });
+
+  test.describe(`setup copy version ${variant.flag}: stick too small`, () => {
+    test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
+
+    test('blocks a pick that will not fit', async ({ page }) => {
+      await page.goto(`/?exp=stick-setup:${variant.flag}`);
+      await page.locator('[data-setup-playlist="1"]').click();
+      await page.locator('[data-setup-playlist="9"]').click();
+      await expect(outcome(page)).toHaveText("Won't fit: 1.1 GB picked, 600 MB free.");
+      await expect(page.getByRole('button', { name: variant.action })).toBeDisabled();
+      await shot(page, `setup-r3-${variant.flag}-wont-fit`);
+    });
+  });
+}
+
 test.describe('setup: many playlists', () => {
   test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, free: 62.4 * GB }) }, prefs: {}, extraPlaylists: 60 });
 
