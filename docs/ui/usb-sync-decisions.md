@@ -124,3 +124,14 @@ Same job, new layout and copy (`app/src/modules/StickSetupDialog.svelte`, copy i
 - A picked folder shows its playlists ticked and dimmed, since they come with it. Search flattens the list. Under 640px wide the columns stack (playlists first) and the footer line sits above the buttons.
 - Fixed on the way: the picked size read a field the track store does not have (showed "NaN KB" and never said "won't fit").
 - Alternative behind `?exp=stick-setup:b`: the same parts in one 460px column. Recommended: the split (default). Remove the flag when Merlin picks.
+
+## Stick setup trim (2026-11-26, branch `stick-setup-r2`, lab card `stick-setup-r2`)
+Merlin on card `stick-setup`: "now its a bit much". The split is gone; the dialog is one 420px column with only what changes the decision:
+- Title "Set up NAME". One sentence: "Pick the playlists to put on this stick."
+- Other apps' music, only when there is some, as a quiet tail on that sentence: "The 4 tracks already on it stay."
+- The playlist checklist. A picked folder still ticks and dims its playlists. Search ("Find a playlist") shows only from 13 rows up.
+- One footer line with the space inside it: "Nothing picked. 62.4 GB free." / "Copies 14 tracks (630.0 MB). 62.4 GB free." / amber "Won't fit: 1.1 GB picked, 600 MB free." (main button disabled).
+- Two buttons: Not now / Set up stick (nothing picked) or Set up and sync.
+- Cut: left column, Space block and bar, "On it now" block, "N picked", section headings, the "Nothing is written until you confirm" line, the "folder" word on folder rows.
+- Keep updated automatically left the dialog: always on at setup, changed later with the switch in the stick view.
+- The `?exp=stick-setup:b` flag and the stacked variant are removed; this is the only layout.

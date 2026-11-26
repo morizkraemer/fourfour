@@ -136,12 +136,11 @@ function manyPlaylists(count: number) {
   }));
 }
 
-const test = base.extend<{ sticks: Record<string, SmokeStick>; prefs: Record<string, unknown>; extraPlaylists: number; query: string }>({
+const test = base.extend<{ sticks: Record<string, SmokeStick>; prefs: Record<string, unknown>; extraPlaylists: number }>({
   sticks: [{}, { option: true }],
   prefs: [{}, { option: true }],
   extraPlaylists: [0, { option: true }],
-  query: ['', { option: true }],
-  page: async ({ page, sticks, prefs, extraPlaylists, query }, use) => {
+  page: async ({ page, sticks, prefs, extraPlaylists }, use) => {
     await page.exposeFunction('__smokeAnalysis', (trackId: number) => {
       const t = STATE.tracks.find((x) => x.id === trackId)!;
       return mockAnalysisData(t.id, t.duration_secs, t.tempo, t.key);
@@ -159,7 +158,7 @@ const test = base.extend<{ sticks: Record<string, SmokeStick>; prefs: Record<str
       { sticks, prefs }
     );
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/${query}`);
+    await page.goto('/');
     await page.locator('[data-track-row]').first().waitFor();
     await use(page);
   },
@@ -191,10 +190,11 @@ test.describe('blank stick', () => {
 
   test('plug-in opens setup; nothing is written until the user confirms', async ({ page }) => {
     await expect(setup(page)).toBeVisible();
-    await expect(outcome(page)).toContainText('Nothing is written until you confirm. Not now leaves the stick untouched.');
     await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
-    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('No music from other apps');
-    await expect(page.locator('[data-setup-auto] [role="switch"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(outcome(page)).toHaveText('Nothing picked. 62.4 GB free.');
+    await expect(setup(page).locator('[data-setup-foreign]')).toHaveCount(0);
+    await expect(setup(page).getByRole('switch')).toHaveCount(0);
+    await expect(setup(page).getByRole('searchbox')).toHaveCount(0);
     await expect(setup(page).locator('[aria-checked="true"][data-setup-playlist]')).toHaveCount(0);
     expect(await invokes(page)).not.toContain('sync_usb_many');
     expect(await invokes(page)).not.toContain('stick_add_playlists');
@@ -203,15 +203,15 @@ test.describe('blank stick', () => {
 
     await page.locator('[data-setup-playlist="1"]').click();
     await page.locator('[data-setup-playlist="2"]').click();
-    await expect(outcome(page)).toContainText('Copies 14 tracks (630.0 MB) to MK_BLANK.');
-    await expect(page.locator('[data-setup-picked]')).toHaveText('2 picked');
-    await expect(page.locator('[data-setup-after]')).toContainText('free after sync');
+    await expect(outcome(page)).toHaveText('Copies 14 tracks (630.0 MB). 62.4 GB free.');
     await shot(page, 'setup-blank-picked');
 
     await page.getByRole('button', { name: 'Set up and sync' }).click();
     await expect(setup(page)).toHaveCount(0);
     await expect.poll(() => invokes(page)).toContain('sync_usb_many');
     expect(await invokes(page)).toContain('stick_add_playlists');
+    const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('fourfour.sticks.asks') ?? '{}'));
+    expect(Object.values(prefs).filter((p) => (p as { auto: boolean }).auto === true).length).toBeGreaterThan(1);
   });
 
   test('Not now keeps the stick read-only and marks it not set up', async ({ page }) => {
@@ -233,9 +233,10 @@ test.describe('stick from Rekordbox', () => {
   test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
 
   test('setup says the other content stays', async ({ page }) => {
-    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4 tracks from other apps');
-    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('fourfour never deletes music it did not put there');
-    await page.waitForTimeout(400);
+    await expect(setup(page).locator('[data-setup-foreign]')).toHaveText('The 4 tracks already on it stay.');
+    await page.locator('[data-setup-playlist="1"]').click();
+    await expect(outcome(page)).toHaveText('Copies 6 tracks (270.0 MB). 11.2 GB free.');
+    await page.mouse.move(40, 40);
     await shot(page, 'setup-rekordbox');
     expect(await invokes(page)).not.toContain('sync_usb_many');
   });
@@ -249,7 +250,7 @@ test.describe('setup: stick too small', () => {
     await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'ready');
     await page.locator('[data-setup-playlist="9"]').click();
     await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
-    await expect(outcome(page)).toContainText("Won't fit: 24 tracks need 1.1 GB, 600 MB free. Pick fewer playlists.");
+    await expect(outcome(page)).toHaveText("Won't fit: 1.1 GB picked, 600 MB free.");
     await expect(page.getByRole('button', { name: 'Set up and sync' })).toBeDisabled();
     await page.mouse.move(40, 40);
     await shot(page, 'setup-wont-fit');
@@ -267,19 +268,18 @@ test.describe('setup: many playlists', () => {
     expect(dialog!.height).toBeLessThan(620);
     await page.locator('[data-setup-playlist="6"]').click();
     await expect(page.locator('[data-setup-playlist="7"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('[data-setup-picked]')).toHaveText('2 picked');
+    await expect(outcome(page)).toContainText('Copies 6 tracks');
     await page.mouse.move(40, 40);
     await shot(page, 'setup-many');
     await setup(page).getByRole('searchbox').fill('hamb');
     await expect(setup(page).locator('[data-setup-playlist]')).toHaveCount(6);
     await page.locator('[data-setup-playlist="101"]').click();
-    await expect(page.locator('[data-setup-picked]')).toHaveText('3 picked');
     await shot(page, 'setup-many-search');
     await setup(page).getByRole('searchbox').fill('zzz');
     await expect(setup(page)).toContainText('No playlist called "zzz"');
   });
 
-  test('narrow window stacks the columns and keeps the actions in view', async ({ page }) => {
+  test('narrow window keeps the dialog and its actions in view', async ({ page }) => {
     await page.setViewportSize({ width: 560, height: 700 });
     const dialog = (await page.locator('.ff-dialog').boundingBox())!;
     expect(dialog.x).toBeGreaterThanOrEqual(0);
@@ -287,19 +287,6 @@ test.describe('setup: many playlists', () => {
     expect(dialog.y + dialog.height).toBeLessThanOrEqual(700);
     await expect(page.getByRole('button', { name: 'Set up stick' })).toBeInViewport();
     await shot(page, 'setup-narrow');
-  });
-});
-
-test.describe('setup: stacked layout behind the flag', () => {
-  test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {}, query: '?exp=stick-setup:b' });
-
-  test('same parts in one column', async ({ page }) => {
-    await expect(setup(page)).toHaveAttribute('data-setup-layout', 'stack');
-    await page.locator('[data-setup-playlist="1"]').click();
-    await page.locator('[data-setup-playlist="2"]').click();
-    await expect(outcome(page)).toContainText('Copies 14 tracks');
-    await page.mouse.move(40, 40);
-    await shot(page, 'setup-b-rekordbox');
   });
 });
 

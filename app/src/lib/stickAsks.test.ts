@@ -5,7 +5,6 @@ import {
   effectivePlaylistIds,
   isBigSync,
   planSignature,
-  setupLayoutFrom,
   setupOutcome,
   setupSpace,
   unconfirmedPlaylistIds,
@@ -73,30 +72,26 @@ describe('setupSpace', () => {
 });
 
 describe('setup dialog copy', () => {
-  it('says the stick starts empty when nothing is picked', () => {
-    const outcome = setupOutcome(0, 0, '0 KB', '41.3 GB', true, 'MK');
-    expect(outcome.tone).toBe('idle');
-    expect(outcome.action).toBe('Set up stick');
+  it('says nothing is picked and how much is free', () => {
+    expect(setupOutcome(0, 0, '0 KB', '41.3 GB', true)).toEqual({
+      tone: 'idle',
+      text: 'Nothing picked. 41.3 GB free.',
+      action: 'Set up stick',
+    });
   });
 
-  it('names what is copied and where', () => {
-    expect(setupOutcome(2, 14, '630.0 MB', '41.3 GB', true, 'MK')).toEqual({
+  it('names what is copied and the space it takes', () => {
+    expect(setupOutcome(2, 14, '630.0 MB', '41.3 GB', true)).toEqual({
       tone: 'ready',
-      text: 'Copies 14 tracks (630.0 MB) to MK.',
+      text: 'Copies 14 tracks (630.0 MB). 41.3 GB free.',
       action: 'Set up and sync',
     });
-    expect(setupOutcome(1, 1, '45.0 MB', '41.3 GB', true, 'MK').text).toBe('Copies 1 track (45.0 MB) to MK.');
+    expect(setupOutcome(1, 1, '45.0 MB', '41.3 GB', true).text).toBe('Copies 1 track (45.0 MB). 41.3 GB free.');
   });
 
   it('blocks a pick that does not fit', () => {
-    const outcome = setupOutcome(1, 24, '1.1 GB', '600 MB', false, 'MK');
+    const outcome = setupOutcome(1, 24, '1.1 GB', '600 MB', false);
     expect(outcome.tone).toBe('blocked');
-    expect(outcome.text).toBe("Won't fit: 24 tracks need 1.1 GB, 600 MB free. Pick fewer playlists.");
-  });
-
-  it('uses the split layout unless the flag asks for the stacked one', () => {
-    expect(setupLayoutFrom('')).toBe('split');
-    expect(setupLayoutFrom('?exp=stick-layout:1')).toBe('split');
-    expect(setupLayoutFrom('?exp=stick-setup:b')).toBe('stack');
+    expect(outcome.text).toBe("Won't fit: 1.1 GB picked, 600 MB free.");
   });
 });
