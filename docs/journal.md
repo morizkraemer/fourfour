@@ -939,3 +939,4 @@
 2026-11-26 04:43 orchestrator Merlin on stick-setup: "now its a bit much". Q81 spawn: setup dialog trim, fable medium, $6 cap, branch stick-setup-r2
 2026-11-26 04:44 orchestrator landed: leak fix (palette-leak-check a1070d2) merged to master per Merlin "yes"; vitest 1169 pass, svelte-check 0, build ok; not pushed
 2026-11-26 04:45 orchestrator pushed master 15001c9 per Merlin "yes" (leak fix + docs)
+2026-11-26 04:47 orchestrator PM relay: new lab card rules (one question, options = answers, one shot per option, next round on same card). Closed stick-asks (answered). stick-setup stays: Q81 trim round folds into it as round 2 (worker brief said new id stick-setup-r2; will move it)
