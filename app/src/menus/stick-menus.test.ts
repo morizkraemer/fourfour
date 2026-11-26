@@ -18,13 +18,13 @@ describe('stick track menu', () => {
   it('names where the track is removed from, never the library', () => {
     expect(stickTrackRemoveLabel('all', 1)).toBe('Remove from stick');
     expect(stickTrackRemoveLabel('all', 3)).toBe('Remove 3 from stick');
-    expect(stickTrackRemoveLabel('playlist', 1)).toBe('Remove from this playlist on the stick');
-    expect(stickTrackRemoveLabel('playlist', 2)).toBe('Remove 2 from this playlist on the stick');
+    expect(stickTrackRemoveLabel('playlist', 1)).toBe('Remove from playlist');
+    expect(stickTrackRemoveLabel('playlist', 2)).toBe('Remove 2 from playlist');
   });
 
   it('offers Show in library and the removal for one track', () => {
     const { items, calls, labels } = trackMenu();
-    expect(labels).toEqual(['Show in library', 'Remove from this playlist on the stick']);
+    expect(labels).toEqual(['Show in library', 'Remove from playlist']);
     items.forEach((i) => i.onClick?.());
     expect(calls).toEqual(['show', 'remove']);
   });

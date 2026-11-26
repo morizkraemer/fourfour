@@ -70,12 +70,14 @@ beforeAll(async () => {
   await import('./stick-sync.svelte.ts');
 }, COLD_IMPORT_TIMEOUT_MS);
 
-async function fresh() {
+async function fresh(auto = false) {
   vi.resetModules();
+  const asks = await import('./stick-asks.svelte.ts');
+  asks.startPrefs('abc', auto, []);
   const sticks = await import('./sticks.svelte.ts');
   const sync = await import('./stick-sync.svelte.ts');
   await sticks.loadStick(STICK);
-  return { ...sticks, ...sync };
+  return { ...sticks, ...sync, asks };
 }
 
 describe('sync target', () => {
@@ -122,7 +124,7 @@ describe('changes waiting', () => {
 
     nextPlan = plan({ add: [], unchanged_count: 1 });
     await syncStick(STICK);
-    expect(statusOfStick(STICK)).toEqual({ kind: 'idle', tone: 'none', label: 'In sync' });
+    expect(statusOfStick(STICK)).toEqual({ kind: 'idle', tone: 'none', label: 'Safe to eject' });
 
     unwatchSticksExcept([]);
     expect(stickPending.byPath[STICK]).toBeUndefined();
@@ -215,5 +217,144 @@ describe('capacity label', () => {
     expect(capacityLabel({ total_bytes: 64e9, free_bytes: 22.8e9 })).toBe('41.2 of 64 GB');
     expect(capacityLabel({ total_bytes: 8e9, free_bytes: 1e8 })).toBe('7.9 of 8.0 GB');
     expect(capacityLabel(null)).toBeNull();
+  });
+});
+
+
+const bigAdd = Array.from({ length: 51 }, (_, i) => ({ track_id: i + 1, title: `T${i}`, artist: 'A', size_bytes: 1000 }));
+const writes = () => calls.filter((c) => c.command === 'sync_usb_many').length;
+
+describe('auto sync', () => {
+  async function plugIn(auto: boolean) {
+    vi.useFakeTimers();
+    const stick = await fresh(auto);
+    stick.watchStick(STICK, 'sig');
+    await vi.advanceTimersByTimeAsync(800);
+    return stick;
+  }
+
+  it('writes a small plan by itself on a known stick', async () => {
+    await plugIn(true);
+    expect(writes()).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('leaves the stick alone when automatic updates are off', async () => {
+    const { stickPending } = await plugIn(false);
+    expect(writes()).toBe(0);
+    expect(stickPending.byPath[STICK].changes).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('counts down a big plan, then writes; Cancel stops it', async () => {
+    nextPlan = plan({ add: bigAdd, bytes_to_add: 51_000 });
+    const { asks, statusOfStick, cancelCountdown } = await plugIn(true);
+    expect(asks.stickCountdown.byPath[STICK].label).toBe('Syncing 51 tracks');
+    expect(statusOfStick(STICK).label).toBe('Syncing 51 tracks');
+    expect(writes()).toBe(0);
+    cancelCountdown(STICK);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(writes()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('writes a big plan after the countdown', async () => {
+    nextPlan = plan({ add: [bigAdd[0]], bytes_to_add: 1_500_000_000 });
+    await plugIn(true);
+    expect(writes()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5200);
+    expect(writes()).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('always asks for removals instead of writing', async () => {
+    nextPlan = plan({ remove: [{ track_id: 4, title: 'Old', artist: 'A', size_bytes: 1 }] });
+    const { stickSync } = await plugIn(true);
+    expect(stickSync.stage).toBe('confirm');
+    expect(writes()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('shows a direct add as waiting with an undo until it is written', async () => {
+    vi.useFakeTimers();
+    const stick = await fresh(true);
+    stick.noteDirectAdd(STICK, [2], [{ id: 2, name: 'Late', parent_id: 0, is_folder: false, track_ids: [] }]);
+    stick.watchStick(STICK, 'sig');
+    await vi.advanceTimersByTimeAsync(800);
+    expect(stick.asks.stickCountdown.byPath[STICK].label).toBe('Waiting to sync');
+    expect(writes()).toBe(0);
+    await stick.undoDirectAdd(STICK);
+    expect(calls.some((c) => c.command === 'stick_remove_playlists')).toBe(true);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(writes()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it('keeps held playlists out of the target until they are added', async () => {
+    const stick = await fresh(true);
+    stick.asks.setStickHeld(STICK, { ids: [9], names: ['Late'], excluded: [9] });
+    expect(stick.stickSyncTarget(STICK).selection).toMatchObject({ excluded: [9] });
+    stick.asks.stickPrefs.byId.abc.acknowledged = [];
+    await stick.answerHeldAsk(STICK, true);
+    expect(stick.asks.acknowledgedIds('abc')).toEqual([9]);
+    expect(stick.asks.stickHeld.byPath[STICK]).toBeUndefined();
+  });
+
+  it('keeps a declined playlist out of the target right after Not now', async () => {
+    const stick = await fresh(true);
+    stick.asks.setStickHeld(STICK, { ids: [9], names: ['Late'], excluded: [9] });
+    await stick.answerHeldAsk(STICK, false);
+    expect(stick.stickSyncTarget(STICK).selection).toMatchObject({ excluded: [9] });
+    const planCall = calls.filter((c) => c.command === 'plan_usb_sync').at(-1);
+    expect(planCall?.args.target.selection.excluded).toEqual([9]);
+  });
+});
+
+describe('fresh stick setup', () => {
+  async function blankStick() {
+    invokeMock.mockImplementation(async (command: string, args: any) => {
+      calls.push({ command, args });
+      if (command === 'get_stick') return { stick_id: null, track_ids: [], playlist_ids: [], kept_as_is: [] };
+      if (command === 'stick_add_playlists')
+        return [args.playlistIds.length, { stick_id: 'new', track_ids: [], playlist_ids: args.playlistIds, kept_as_is: [] }];
+      if (command === 'plan_usb_sync') return nextPlan;
+      if (command === 'sync_usb_many') return [doneReport];
+      return undefined;
+    });
+    vi.resetModules();
+    const asks = await import('./stick-asks.svelte.ts');
+    const sticks = await import('./sticks.svelte.ts');
+    const sync = await import('./stick-sync.svelte.ts');
+    await sticks.loadStick(STICK);
+    return { asks, ...sticks, ...sync };
+  }
+
+  it('never syncs or adds on its own, it asks for setup', async () => {
+    const { syncStick, addPlaylistsToStick, asks, statusOfStick } = await blankStick();
+    expect(statusOfStick(STICK).kind).toBe('setup');
+    await syncStick(STICK);
+    expect(asks.setupAsk.volumePath).toBe(STICK);
+    asks.closeStickSetup();
+    expect(await addPlaylistsToStick(STICK, [3])).toBe(0);
+    expect(asks.setupAsk.preselected).toEqual([3]);
+    expect(calls.some((c) => c.command === 'stick_add_playlists' || c.command === 'sync_usb_many')).toBe(false);
+  });
+
+  it('writes after the user confirms and remembers the choice', async () => {
+    const { asks, confirmStickSetup } = await blankStick();
+    const playlists = [{ id: 3, name: 'Closing', parent_id: 0, is_folder: false, track_ids: [1] }];
+    await confirmStickSetup(STICK, [3], false, playlists);
+    expect(calls.some((c) => c.command === 'stick_add_playlists')).toBe(true);
+    expect(writes()).toBe(1);
+    expect(asks.autoSyncOn('new')).toBe(false);
+    expect(asks.acknowledgedIds('new')).toEqual([3]);
+  });
+
+  it('cancel leaves the stick untouched', async () => {
+    const { asks } = await blankStick();
+    asks.requestStickSetup(STICK, [1]);
+    asks.closeStickSetup();
+    expect(calls.some((c) => c.command === 'stick_add_playlists')).toBe(false);
+    expect(writes()).toBe(0);
   });
 });
