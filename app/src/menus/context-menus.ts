@@ -614,15 +614,3 @@ export function buildStickPlaylistMenuItems(opts: StickPlaylistMenuOptions): Men
   ];
 }
 
-interface StickKeepMenuOptions {
-  following: boolean;
-  onFollow: () => void;
-  onCopyOnce: () => void;
-}
-
-export function buildStickKeepMenuItems(opts: StickKeepMenuOptions): MenuItem[] {
-  return [
-    { label: 'Kept up to date', shortcut: 'follows your library', checked: opts.following, onClick: opts.onFollow },
-    { label: 'Copied once', shortcut: 'stays as it is', checked: !opts.following, onClick: opts.onCopyOnce },
-  ];
-}

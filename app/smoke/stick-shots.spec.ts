@@ -319,128 +319,61 @@ test.describe('calm: one stick, in sync', () => {
   });
 });
 
-const CONCEPTS = [
-  ['a', 'sections'],
-  ['b', 'switch'],
-  ['c', 'menu'],
-] as const;
-
-for (const [letter, variant] of CONCEPTS) {
-  test.describe(`round 5 concept ${letter}`, () => {
-    test.use({ sticks: { [INTENSO]: intensoMixed() }, query: `?exp=stick-keep:${letter}` });
-
-    async function dockPanel(page: Page, width: number) {
-      await page.evaluate((w) => localStorage.setItem('fourfour.organize.width', String(w)), width);
-      await page.reload();
-      await page.locator('[data-track-row]').first().waitFor();
-      await stickRow(page, INTENSO).hover();
-      await stickRow(page, INTENSO).locator('.ff-sbrow__action').click();
-      const panel = page.locator('.ff-organize--expanded');
-      await expect(panel.locator(`[data-keep-variant="${variant}"]`)).toBeVisible();
-      await expect(panel.locator('[data-stick-panel-status="pending"]')).toBeVisible();
-      await page.mouse.move(700, 860);
-      return panel;
-    }
-
-    test('stick page, docked panel, narrow panel', async ({ page }) => {
-      await settled(page, INTENSO, 'pending');
-      await openStick(page, INTENSO);
-      await expect(view(page).locator(`[data-keep-variant="${variant}"]`)).toBeVisible();
-      await expect(view(page).locator('[data-row-note]').filter({ hasText: 'waiting to sync' })).toHaveCount(1);
-      await page.mouse.move(700, 860);
-      await shot(page, `${letter}-page`);
-      await shot(view(page).locator('[data-stick-list]'), `${letter}-list`);
-
-      const panel = await dockPanel(page, 420);
-      await shot(page, `${letter}-panel-page`);
-      await shot(panel, `${letter}-panel`);
-
-      const narrow = await dockPanel(page, 260);
-      await shot(page, `${letter}-narrow-page`);
-      await shot(narrow, `${letter}-narrow`);
-    });
-
-    test('changing a playlist', async ({ page }) => {
-      await settled(page, INTENSO, 'pending');
-      await openStick(page, INTENSO);
-      const row = view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Pudel, Friday' });
-      if (variant === 'sections') {
-        await row.click({ button: 'right' });
-        await expect(page.getByRole('menuitem', { name: 'Move to Copied once' })).toBeVisible();
-      } else if (variant === 'menu') {
-        await row.locator('[data-keep-mode]').click();
-        await expect(page.locator('.ff-menu__item').filter({ hasText: 'Copied once' })).toBeVisible();
-      } else {
-        await row.hover();
-      }
-      await shot(page, `${letter}-change`);
-      await page.keyboard.press('Escape');
-      await view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Closing' }).click();
-      await expect(page.locator('[data-stick-playlist-header]')).toBeVisible();
-      await page.mouse.move(700, 860);
-      await shot(page.locator('[data-stick-playlist-header]'), `${letter}-opened-header`);
-    });
-  });
-}
-
 function intensoLowSpace(): SmokeStick {
   return { ...intensoMixed(), total: 7.8 * GB, free: 0.6 * GB };
 }
 
-for (const layout of [1, 2] as const) {
-  test.describe(`round 6 layout ${layout}`, () => {
-    test.use({ sticks: { [INTENSO]: intensoLowSpace() }, query: `?exp=stick-layout:${layout}` });
+test.describe('stick page', () => {
+  test.use({ sticks: { [INTENSO]: intensoLowSpace() } });
 
-    async function dockPanel(page: Page, width: number) {
-      await page.evaluate((w) => localStorage.setItem('fourfour.organize.width', String(w)), width);
-      await page.reload();
-      await page.locator('[data-track-row]').first().waitFor();
-      await stickRow(page, INTENSO).hover();
-      await stickRow(page, INTENSO).locator('.ff-sbrow__action').click();
-      const panel = page.locator('.ff-organize--expanded');
-      await expect(panel.locator(`[data-stick-layout="${layout}"]`)).toBeVisible();
-      await expect(panel.locator('[data-stick-panel-status="pending"]')).toBeVisible();
-      await page.mouse.move(700, 860);
-      return panel;
-    }
+  async function dockPanel(page: Page, width: number) {
+    await page.evaluate((w) => localStorage.setItem('fourfour.organize.width', String(w)), width);
+    await page.reload();
+    await page.locator('[data-track-row]').first().waitFor();
+    await stickRow(page, INTENSO).hover();
+    await stickRow(page, INTENSO).locator('.ff-sbrow__action').click();
+    const panel = page.locator('.ff-organize--expanded');
+    await expect(panel.locator('[data-stick-list]')).toBeVisible();
+    await expect(panel.locator('[data-stick-panel-status="pending"]')).toBeVisible();
+    await page.mouse.move(700, 860);
+    return panel;
+  }
 
-    test('stick page, docked panel, narrow panel, menu', async ({ page }) => {
-      await settled(page, INTENSO, 'pending');
-      await stickRow(page, INTENSO).locator('.ff-sbrow__label').click();
-      await expect(view(page).locator(`[data-stick-layout="${layout}"]`)).toBeVisible();
-      await expect(view(page).locator('[data-row-note]').filter({ hasText: 'waiting to sync' })).toHaveCount(1);
-      await expect(view(page).locator('[data-row-note]').filter({ hasText: 'paused' })).toHaveCount(2);
-      await expect(inspector(page)).toHaveCount(layout === 1 ? 1 : 0);
-      await page.mouse.move(700, 860);
-      await shot(page, `l${layout}-page`);
+  test('stick page, docked panel, narrow panel, menu', async ({ page }) => {
+    await settled(page, INTENSO, 'pending');
+    await stickRow(page, INTENSO).locator('.ff-sbrow__label').click();
+    await expect(view(page).locator('[data-stick-list]')).toBeVisible();
+    await expect(view(page).locator('[data-row-note]').filter({ hasText: 'waiting to sync' })).toHaveCount(1);
+    await expect(view(page).locator('[data-row-note]').filter({ hasText: 'paused' })).toHaveCount(2);
+    await expect(inspector(page)).toHaveCount(0);
+    await page.mouse.move(700, 860);
+    await shot(page, 'page');
 
-      const row = view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Closing' });
-      await row.click({ button: 'right' });
-      await expect(page.getByRole('menuitem', { name: 'Resume updates' })).toBeVisible();
-      await shot(page, `l${layout}-menu`);
-      await page.keyboard.press('Escape');
-      await row.click();
-      await expect(page.locator('[data-resume-updates]')).toBeVisible();
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await page.mouse.move(700, 860);
-      await shot(page, `l${layout}-paused-open`);
+    const row = view(page).locator('[data-stick-row="playlist"]').filter({ hasText: 'Closing' });
+    await row.click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Resume updates' })).toBeVisible();
+    await shot(page, 'menu');
+    await page.keyboard.press('Escape');
+    await row.click();
+    await expect(page.locator('[data-resume-updates]')).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.mouse.move(700, 860);
+    await shot(page, 'paused-open');
 
-      const panel = await dockPanel(page, 420);
-      await shot(page, `l${layout}-panel-page`);
-      await shot(panel, `l${layout}-panel`);
+    const panel = await dockPanel(page, 420);
+    await shot(page, 'panel-page');
+    await shot(panel, 'panel');
 
-      const narrow = await dockPanel(page, 260);
-      await shot(page, `l${layout}-narrow-page`);
-      await shot(narrow, `l${layout}-narrow`);
+    const narrow = await dockPanel(page, 260);
+    await shot(page, 'narrow-page');
+    await shot(narrow, 'narrow');
 
-      await stickRow(page, INTENSO).locator('.ff-sbrow__label').click();
-      await expect(view(page).locator(`[data-stick-layout="${layout}"]`)).toBeVisible();
-      await page.mouse.move(700, 860);
-      await shot(page, `l${layout}-page-plus-panel`);
-    });
+    await stickRow(page, INTENSO).locator('.ff-sbrow__label').click();
+    await expect(view(page).locator('[data-stick-list]')).toBeVisible();
+    await page.mouse.move(700, 860);
+    await shot(page, 'page-plus-panel');
   });
-}
-
+});
 const problem = (page: Page) => page.locator('[data-stick-problem]');
 
 async function popoverShot(page: Page, name: string) {

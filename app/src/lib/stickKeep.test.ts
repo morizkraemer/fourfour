@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keepVariantFrom, playlistsWaiting, spaceIsLow, stickLayoutFrom } from './stickKeep.ts';
-
-describe('keepVariantFrom', () => {
-  it('reads the three concepts from the exp flag', () => {
-    expect(keepVariantFrom('?exp=stick-keep:a')).toBe('sections');
-    expect(keepVariantFrom('?exp=stick-keep:b')).toBe('switch');
-    expect(keepVariantFrom('?exp=stick-keep:c')).toBe('menu');
-  });
-
-  it('is off without the flag, for another experiment and for an unknown letter', () => {
-    expect(keepVariantFrom('')).toBeNull();
-    expect(keepVariantFrom('?exp=threaded-scroll')).toBeNull();
-    expect(keepVariantFrom('?exp=stick-keep:z')).toBeNull();
-  });
-});
+import { playlistsWaiting, spaceIsLow } from './stickKeep.ts';
 
 describe('playlistsWaiting', () => {
   const following = [
@@ -36,23 +22,6 @@ describe('playlistsWaiting', () => {
 
   it('marks every following playlist when an added track belongs nowhere it knows', () => {
     expect([...playlistsWaiting(following, [77], [9])]).toEqual([1, 2]);
-  });
-});
-
-describe('stickLayoutFrom', () => {
-  it('reads the two layouts from the exp flag', () => {
-    expect(stickLayoutFrom('?exp=stick-layout:1')).toBe(1);
-    expect(stickLayoutFrom('?exp=stick-layout:2')).toBe(2);
-  });
-
-  it('defaults to layout 2 without the flag or with another value', () => {
-    expect(stickLayoutFrom('')).toBe(2);
-    expect(stickLayoutFrom('?exp=stick-layout:3')).toBe(2);
-  });
-
-  it('keeps the round 4 list behind stick-layout:0 and the stick-keep flags', () => {
-    expect(stickLayoutFrom('?exp=stick-layout:0')).toBeNull();
-    expect(stickLayoutFrom('?exp=stick-keep:a')).toBeNull();
   });
 });
 

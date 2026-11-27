@@ -170,3 +170,11 @@ Fixed in all three new versions, behind `?exp=stick-setup:g|h|i` (a-f and no fla
 - h, heading: the list is headed "On this stick", with the glyph and "Keeps up to date" on the right. No column heads, no glyph in the rows.
 - i, counts: no glyph, no phrase. A row that is on reads "6 tracks", "Already on stick" reads "4 tracks", and a total row "NAME - 18 tracks" sits above the bar ("+630.0 MB").
 - Recommended: h. One short phrase a DJ would say tells a Rekordbox user this is not a one-time export; g leaves that to a glyph, i reads as a one-off copy. Remove the flag and the losers when Merlin picks.
+
+## Decided 2026-11-27 (stick UI final, branch `stick-final`)
+Merlin's picks: stick page = layout 2 (split), auto-sync with asks, setup dialog = variant h.
+- Stick page: split view. Flat playlist list and the status and space summaries on the left, the opened playlist on the right. Playlists pause and resume updates from the row menu or the "Resume updates" button; nothing leaves the stick by pausing.
+- Plug-in auto-sync stays, with the asks only for removals, "won't fit" and unanalyzed tracks. Held playlist adds, undo and big-sync cancel stay.
+- Setup dialog: title "Set up NAME", list headed "On this stick" with "Keeps up to date" on the right, one switch per playlist, a locked "Already on stick" row, one space bar, button "Copy N tracks" ("Set up stick" with nothing picked).
+- Removed with their flags: setup a-g and i, stick-keep a/b/c, stick-layout 1 and the round 4 list (`stick-layout:0`), the Keep updated checkbox list, the Auto-update switch, the status menu, the two-section list. `?exp=` has no stick flags left; earlier sections above are history.
+- Not covered now: a stick that will not fit shows its warning but no "Sync now", so the sync plan "won't fit" dialog is not reachable from the stick page.

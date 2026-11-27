@@ -191,9 +191,9 @@ test.describe('blank stick', () => {
   test('plug-in opens setup; nothing is written until the user confirms', async ({ page }) => {
     await expect(setup(page)).toBeVisible();
     await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
-    await expect(outcome(page)).toHaveText('Nothing picked. 62.4 GB free.');
+    await expect(page.locator('[data-setup-adds]')).toHaveText('');
+    await expect(page.getByRole('button', { name: 'Set up stick' })).toBeEnabled();
     await expect(setup(page).locator('[data-setup-foreign]')).toHaveCount(0);
-    await expect(setup(page).getByRole('switch')).toHaveCount(0);
     await expect(setup(page).getByRole('searchbox')).toHaveCount(0);
     await expect(setup(page).locator('[aria-checked="true"][data-setup-playlist]')).toHaveCount(0);
     expect(await invokes(page)).not.toContain('sync_usb_many');
@@ -203,10 +203,10 @@ test.describe('blank stick', () => {
 
     await page.locator('[data-setup-playlist="1"]').click();
     await page.locator('[data-setup-playlist="2"]').click();
-    await expect(outcome(page)).toHaveText('Copies 14 tracks (630.0 MB). 62.4 GB free.');
+    await expect(page.locator('[data-setup-adds]')).toHaveText('+14 tracks · 630.0 MB');
     await shot(page, 'setup-blank-picked');
 
-    await page.getByRole('button', { name: 'Set up and sync' }).click();
+    await page.getByRole('button', { name: 'Copy 14 tracks' }).click();
     await expect(setup(page)).toHaveCount(0);
     await expect.poll(() => invokes(page)).toContain('sync_usb_many');
     expect(await invokes(page)).toContain('stick_add_playlists');
@@ -232,10 +232,11 @@ test.describe('blank stick', () => {
 test.describe('stick from Rekordbox', () => {
   test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
 
-  test('setup says the other content stays', async ({ page }) => {
-    await expect(setup(page).locator('[data-setup-foreign]')).toHaveText('The 4 tracks already on it stay.');
+  test('setup shows the other content as already on the stick', async ({ page }) => {
+    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('Already on stick');
+    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4');
     await page.locator('[data-setup-playlist="1"]').click();
-    await expect(outcome(page)).toHaveText('Copies 6 tracks (270.0 MB). 11.2 GB free.');
+    await expect(page.locator('[data-setup-adds]')).toHaveText('+6 tracks · 270.0 MB');
     await page.mouse.move(40, 40);
     await shot(page, 'setup-rekordbox');
     expect(await invokes(page)).not.toContain('sync_usb_many');
@@ -250,143 +251,54 @@ test.describe('setup: stick too small', () => {
     await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'ready');
     await page.locator('[data-setup-playlist="9"]').click();
     await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
-    await expect(outcome(page)).toHaveText("Won't fit: 1.1 GB picked, 600 MB free.");
-    await expect(page.getByRole('button', { name: 'Set up and sync' })).toBeDisabled();
+    await expect(page.locator('[data-setup-adds]')).toHaveText("Won't fit · 1.1 GB");
+    await expect(page.getByRole('button', { name: 'Copy 24 tracks' })).toBeDisabled();
     await page.mouse.move(40, 40);
     await shot(page, 'setup-wont-fit');
     await page.locator('[data-setup-playlist="9"]').click();
-    await expect(page.getByRole('button', { name: 'Set up and sync' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Copy 6 tracks' })).toBeEnabled();
   });
 });
 
-const SETUP_VARIANTS = [
-  { flag: 'a', title: 'Link playlists to RB_STICK', action: 'Link and copy' },
-  { flag: 'b', title: 'Export to RB_STICK', action: 'Export and keep updated' },
-  { flag: 'c', title: 'Set up RB_STICK', action: 'Copy to stick' },
-];
+test.describe('setup dialog', () => {
+  test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
 
-for (const variant of SETUP_VARIANTS) {
-  test.describe(`setup copy version ${variant.flag}`, () => {
-    test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
-
-    test('explains the link and says the other content stays', async ({ page }) => {
-      await page.goto(`/?exp=stick-setup:${variant.flag}`);
-      await expect(page.locator('.ff-dialog__title')).toHaveText(variant.title);
-      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4 tracks already on it');
-      await page.locator('[data-setup-playlist="1"]').click();
-      await page.locator('[data-setup-playlist="2"]').click();
-      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'ready');
-      await expect(outcome(page)).toContainText('14 tracks');
-      await expect(page.getByRole('button', { name: variant.action })).toBeEnabled();
-      await page.mouse.move(40, 40);
-      await shot(page, `setup-r3-${variant.flag}`);
-      expect(await invokes(page)).not.toContain('sync_usb_many');
-    });
+  test('switches say what the stick keeps up to date and write only on the button', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.ff-dialog__title')).toHaveText('Set up RB_STICK');
+    await expect(setup(page)).not.toContainText(/plug-in/i);
+    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('Already on stick');
+    await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4');
+    await expect(setup(page).locator('[data-setup-follows]')).toHaveText(['Keeps up to date']);
+    await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
+    await page.locator('[data-setup-playlist="1"]').click();
+    await page.locator('[data-setup-playlist="2"]').click();
+    await expect(setup(page).locator('[data-setup-on="true"]')).toHaveCount(2);
+    await expect(page.locator('[data-setup-adds]')).toHaveText('+14 tracks · 630.0 MB');
+    await page.mouse.move(40, 40);
+    await page.locator('.ff-dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((x) => x.finished)));
+    await shot(page, 'setup-picked');
+    expect(await invokes(page)).not.toContain('sync_usb_many');
+    await page.getByRole('button', { name: 'Copy 14 tracks' }).click();
+    await expect(setup(page)).toHaveCount(0);
+    await expect.poll(() => invokes(page)).toContain('stick_add_playlists');
   });
+});
 
-  test.describe(`setup copy version ${variant.flag}: stick too small`, () => {
-    test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
+test.describe('setup dialog: stick too small', () => {
+  test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
 
-    test('blocks a pick that will not fit', async ({ page }) => {
-      await page.goto(`/?exp=stick-setup:${variant.flag}`);
-      await page.locator('[data-setup-playlist="1"]').click();
-      await page.locator('[data-setup-playlist="9"]').click();
-      await expect(outcome(page)).toHaveText("Won't fit: 1.1 GB picked, 600 MB free.");
-      await expect(page.getByRole('button', { name: variant.action })).toBeDisabled();
-      await shot(page, `setup-r3-${variant.flag}-wont-fit`);
-    });
+  test('turns the bar amber and blocks the button', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('[data-setup-playlist="1"]').click();
+    await page.locator('[data-setup-playlist="9"]').click();
+    await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
+    await expect(page.locator('[data-setup-adds]')).toHaveText("Won't fit · 1.1 GB");
+    await expect(page.getByRole('button', { name: 'Copy 24 tracks' })).toBeDisabled();
+    await page.mouse.move(40, 40);
+    await shot(page, 'setup-wont-fit');
   });
-}
-
-const SETUP_LAYOUTS = ['d', 'e', 'f'];
-
-for (const flag of SETUP_LAYOUTS) {
-  test.describe(`setup layout ${flag}`, () => {
-    test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
-
-    test('shows what the stick will hold and writes only on the button', async ({ page }) => {
-      await page.goto(`/?exp=stick-setup:${flag}`);
-      await expect(setup(page)).toHaveAttribute('data-setup-layout', /panes|hero|switches/);
-      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4 tracks');
-      await expect(setup(page).locator('[data-setup-follows]')).toHaveText(/synced at every plug-in/i);
-      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
-      await page.locator('[data-setup-playlist="1"]').click();
-      await page.locator('[data-setup-playlist="2"]').click();
-      await expect(setup(page).locator(flag === 'f' ? '[data-setup-on="true"]' : '[data-setup-on-stick]')).toHaveCount(2);
-      await expect(page.locator('[data-setup-adds]')).toHaveText('+14 tracks · 630.0 MB');
-      await page.mouse.move(40, 40);
-      await shot(page, `setup-r4-${flag}`);
-      expect(await invokes(page)).not.toContain('sync_usb_many');
-      await page.getByRole('button', { name: 'Put on stick' }).click();
-      await expect(setup(page)).toHaveCount(0);
-      await expect.poll(() => invokes(page)).toContain('stick_add_playlists');
-    });
-  });
-
-  test.describe(`setup layout ${flag}: stick too small`, () => {
-    test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
-
-    test('turns the bar amber and blocks the button', async ({ page }) => {
-      await page.goto(`/?exp=stick-setup:${flag}`);
-      await page.locator('[data-setup-playlist="1"]').click();
-      await page.locator('[data-setup-playlist="9"]').click();
-      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
-      await expect(page.locator('[data-setup-adds]')).toHaveText("Won't fit · 1.1 GB");
-      await expect(page.getByRole('button', { name: 'Put on stick' })).toBeDisabled();
-      await page.mouse.move(40, 40);
-      await shot(page, `setup-r4-${flag}-wont-fit`);
-    });
-  });
-}
-
-const SETUP_FOLLOW_LAYOUTS = [
-  { flag: 'g', adds: '+14 tracks · 630.0 MB' },
-  { flag: 'h', adds: '+14 tracks · 630.0 MB' },
-  { flag: 'i', adds: '+630.0 MB' },
-];
-
-for (const { flag, adds } of SETUP_FOLLOW_LAYOUTS) {
-  test.describe(`setup layout ${flag}`, () => {
-    test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
-
-    test('switches say what the stick follows and write only on the button', async ({ page }) => {
-      await page.goto(`/?exp=stick-setup:${flag}`);
-      await expect(page.locator('.ff-dialog__title')).toHaveText('Set up RB_STICK');
-      await expect(setup(page)).not.toContainText(/plug-in/i);
-      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('Already on stick');
-      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4');
-      await expect(setup(page).locator('[data-setup-follows]')).toHaveText(flag === 'h' ? ['Keeps up to date'] : []);
-      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
-      await page.locator('[data-setup-playlist="1"]').click();
-      await page.locator('[data-setup-playlist="2"]').click();
-      await expect(setup(page).locator('[data-setup-on="true"]')).toHaveCount(2);
-      await expect(page.locator('[data-setup-adds]')).toHaveText(adds);
-      await expect(setup(page).locator('[data-setup-total]')).toHaveText(flag === 'i' ? [/RB_STICK\s*18 tracks/] : []);
-      await page.mouse.move(40, 40);
-      await page.locator('.ff-dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((x) => x.finished)));
-      await shot(page, `setup-r5-${flag}`);
-      expect(await invokes(page)).not.toContain('sync_usb_many');
-      await page.getByRole('button', { name: 'Copy 14 tracks' }).click();
-      await expect(setup(page)).toHaveCount(0);
-      await expect.poll(() => invokes(page)).toContain('stick_add_playlists');
-    });
-  });
-
-  test.describe(`setup layout ${flag}: stick too small`, () => {
-    test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
-
-    test('turns the bar amber and blocks the button', async ({ page }) => {
-      await page.goto(`/?exp=stick-setup:${flag}`);
-      await page.locator('[data-setup-playlist="1"]').click();
-      await page.locator('[data-setup-playlist="9"]').click();
-      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
-      await expect(page.locator('[data-setup-adds]')).toHaveText("Won't fit · 1.1 GB");
-      await expect(page.getByRole('button', { name: 'Copy 24 tracks' })).toBeDisabled();
-      await page.mouse.move(40, 40);
-      await shot(page, `setup-r5-${flag}-wont-fit`);
-    });
-  });
-}
+});
 
 test.describe('setup: many playlists', () => {
   test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, free: 62.4 * GB }) }, prefs: {}, extraPlaylists: 60 });
@@ -397,7 +309,7 @@ test.describe('setup: many playlists', () => {
     expect(dialog!.height).toBeLessThan(620);
     await page.locator('[data-setup-playlist="6"]').click();
     await expect(page.locator('[data-setup-playlist="7"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(outcome(page)).toContainText('Copies 6 tracks');
+    await expect(page.locator('[data-setup-adds]')).toContainText('+6 tracks');
     await page.mouse.move(40, 40);
     await shot(page, 'setup-many');
     await setup(page).getByRole('searchbox').fill('hamb');

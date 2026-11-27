@@ -5,12 +5,9 @@ import {
   effectivePlaylistIds,
   isBigSync,
   planSignature,
-  setupCopy,
-  setupOutcome,
-  setupSpace,
-  setupVariantFrom,
-  setupLayoutFrom,
   setupBar,
+  setupSpace,
+  setupTone,
   unconfirmedPlaylistIds,
   type PlaylistNode,
 } from './stickAsks.ts';
@@ -75,74 +72,15 @@ describe('setupSpace', () => {
   });
 });
 
-describe('setup dialog copy', () => {
-  it('says nothing is picked and how much is free', () => {
-    expect(setupOutcome(0, 0, '0 KB', '41.3 GB', true)).toEqual({
-      tone: 'idle',
-      text: 'Nothing picked. 41.3 GB free.',
-      action: 'Set up stick',
-    });
-  });
-
-  it('names what is copied and the space it takes', () => {
-    expect(setupOutcome(2, 14, '630.0 MB', '41.3 GB', true)).toEqual({
-      tone: 'ready',
-      text: 'Copies 14 tracks (630.0 MB). 41.3 GB free.',
-      action: 'Set up and sync',
-    });
-    expect(setupOutcome(1, 1, '45.0 MB', '41.3 GB', true).text).toBe('Copies 1 track (45.0 MB). 41.3 GB free.');
-  });
-
-  it('blocks a pick that does not fit', () => {
-    const outcome = setupOutcome(1, 24, '1.1 GB', '600 MB', false);
-    expect(outcome.tone).toBe('blocked');
-    expect(outcome.text).toBe("Won't fit: 1.1 GB picked, 600 MB free.");
+describe('setupTone', () => {
+  it('is idle with nothing picked, ready when it fits and blocked when it does not', () => {
+    expect(setupTone(0, true)).toBe('idle');
+    expect(setupTone(2, true)).toBe('ready');
+    expect(setupTone(1, false)).toBe('blocked');
   });
 });
 
-describe('setupCopy', () => {
-  const ready = setupOutcome(2, 14, '630.0 MB', '11.2 GB', true);
-  const copy = (flag: string, base = ready) => setupCopy(setupVariantFrom(`?exp=stick-setup:${flag}`), 'MK', 4, base, 14, '630.0 MB', '11.2 GB');
-
-  it('reads the version from the flag and falls back to the plain dialog', () => {
-    expect(setupVariantFrom('?exp=stick-setup:a')).toBe('link');
-    expect(setupVariantFrom('?exp=stick-setup:b')).toBe('export');
-    expect(setupVariantFrom('?exp=stick-setup:c')).toBe('steps');
-    expect(setupVariantFrom('?exp=stick-setup:z')).toBeNull();
-    expect(setupVariantFrom('')).toBeNull();
-    expect(copy('z')).toMatchObject({ title: 'Set up MK', lead: 'Pick the playlists to put on this stick.', foreign: 'The 4 tracks already on it stay.', outcome: ready });
-  });
-
-  it('names the button after what each version promises', () => {
-    expect(copy('a').outcome).toEqual({ tone: 'ready', text: 'Copies 14 tracks (630.0 MB) now. 11.2 GB free.', action: 'Link and copy' });
-    expect(copy('b').outcome).toEqual({ tone: 'ready', text: 'Exports 14 tracks (630.0 MB). 11.2 GB free.', action: 'Export and keep updated' });
-    expect(copy('c').outcome).toEqual({ tone: 'ready', text: 'fourfour copies them: 14 tracks, 630.0 MB of 11.2 GB free.', action: 'Copy to stick' });
-    expect(copy('c').nextStep).toBe('Change a playlist later: the stick updates when you plug it in.');
-  });
-
-  it('keeps the will-not-fit text and the empty start in every version', () => {
-    const blocked = setupOutcome(1, 24, '1.1 GB', '600 MB', false);
-    const idle = setupOutcome(0, 0, '0 KB', '11.2 GB', true);
-    for (const flag of ['a', 'b', 'c']) {
-      expect(copy(flag, blocked).outcome).toMatchObject({ tone: 'blocked', text: blocked.text, action: copy(flag).outcome.action });
-      expect(copy(flag, idle).outcome).toMatchObject({ tone: 'idle', action: 'Set up stick' });
-    }
-  });
-});
-
-describe('setup layouts', () => {
-  it('reads the layout from the flag and leaves the copy versions alone', () => {
-    expect(setupLayoutFrom('?exp=stick-setup:d')).toBe('panes');
-    expect(setupLayoutFrom('?exp=stick-setup:e')).toBe('hero');
-    expect(setupLayoutFrom('?exp=stick-setup:f')).toBe('switches');
-    expect(setupLayoutFrom('?exp=stick-setup:g')).toBe('glyph');
-    expect(setupLayoutFrom('?exp=stick-setup:h')).toBe('heading');
-    expect(setupLayoutFrom('?exp=stick-setup:i')).toBe('counts');
-    expect(setupLayoutFrom('?exp=stick-setup:a')).toBeNull();
-    expect(setupVariantFrom('?exp=stick-setup:d')).toBeNull();
-    expect(setupLayoutFrom('')).toBeNull();
-  });
-
+describe('setupBar', () => {
   it('splits the space bar into used, picked and free', () => {
     expect(setupBar(100, 40, 0)).toEqual({ usedPct: 60, pickedPct: 0 });
     expect(setupBar(100, 40, 10)).toEqual({ usedPct: 60, pickedPct: 10 });
