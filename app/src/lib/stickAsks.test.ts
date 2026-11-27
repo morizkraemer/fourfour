@@ -135,6 +135,9 @@ describe('setup layouts', () => {
     expect(setupLayoutFrom('?exp=stick-setup:d')).toBe('panes');
     expect(setupLayoutFrom('?exp=stick-setup:e')).toBe('hero');
     expect(setupLayoutFrom('?exp=stick-setup:f')).toBe('switches');
+    expect(setupLayoutFrom('?exp=stick-setup:g')).toBe('glyph');
+    expect(setupLayoutFrom('?exp=stick-setup:h')).toBe('heading');
+    expect(setupLayoutFrom('?exp=stick-setup:i')).toBe('counts');
     expect(setupLayoutFrom('?exp=stick-setup:a')).toBeNull();
     expect(setupVariantFrom('?exp=stick-setup:d')).toBeNull();
     expect(setupLayoutFrom('')).toBeNull();

@@ -339,6 +339,55 @@ for (const flag of SETUP_LAYOUTS) {
   });
 }
 
+const SETUP_FOLLOW_LAYOUTS = [
+  { flag: 'g', adds: '+14 tracks · 630.0 MB' },
+  { flag: 'h', adds: '+14 tracks · 630.0 MB' },
+  { flag: 'i', adds: '+630.0 MB' },
+];
+
+for (const { flag, adds } of SETUP_FOLLOW_LAYOUTS) {
+  test.describe(`setup layout ${flag}`, () => {
+    test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
+
+    test('switches say what the stick follows and write only on the button', async ({ page }) => {
+      await page.goto(`/?exp=stick-setup:${flag}`);
+      await expect(page.locator('.ff-dialog__title')).toHaveText('Set up RB_STICK');
+      await expect(setup(page)).not.toContainText(/plug-in/i);
+      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('Already on stick');
+      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4');
+      await expect(setup(page).locator('[data-setup-follows]')).toHaveText(flag === 'h' ? ['Keeps up to date'] : []);
+      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
+      await page.locator('[data-setup-playlist="1"]').click();
+      await page.locator('[data-setup-playlist="2"]').click();
+      await expect(setup(page).locator('[data-setup-on="true"]')).toHaveCount(2);
+      await expect(page.locator('[data-setup-adds]')).toHaveText(adds);
+      await expect(setup(page).locator('[data-setup-total]')).toHaveText(flag === 'i' ? [/RB_STICK\s*18 tracks/] : []);
+      await page.mouse.move(40, 40);
+      await page.locator('.ff-dialog').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((x) => x.finished)));
+      await shot(page, `setup-r5-${flag}`);
+      expect(await invokes(page)).not.toContain('sync_usb_many');
+      await page.getByRole('button', { name: 'Copy 14 tracks' }).click();
+      await expect(setup(page)).toHaveCount(0);
+      await expect.poll(() => invokes(page)).toContain('stick_add_playlists');
+    });
+  });
+
+  test.describe(`setup layout ${flag}: stick too small`, () => {
+    test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
+
+    test('turns the bar amber and blocks the button', async ({ page }) => {
+      await page.goto(`/?exp=stick-setup:${flag}`);
+      await page.locator('[data-setup-playlist="1"]').click();
+      await page.locator('[data-setup-playlist="9"]').click();
+      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
+      await expect(page.locator('[data-setup-adds]')).toHaveText("Won't fit · 1.1 GB");
+      await expect(page.getByRole('button', { name: 'Copy 24 tracks' })).toBeDisabled();
+      await page.mouse.move(40, 40);
+      await shot(page, `setup-r5-${flag}-wont-fit`);
+    });
+  });
+}
+
 test.describe('setup: many playlists', () => {
   test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, free: 62.4 * GB }) }, prefs: {}, extraPlaylists: 60 });
 

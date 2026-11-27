@@ -82,7 +82,18 @@
 
   const bar = $derived(setupBar(capacity?.total_bytes ?? 0, capacity?.free_bytes ?? 0, need.bytes));
   const onStickRows = $derived(tree.filter((r) => picked.includes(r.playlist.id)));
-  const action = $derived(LAYOUT && picked.length > 0 ? 'Put on stick' : outcome.action);
+  const FOLLOW = LAYOUT === 'glyph' || LAYOUT === 'heading' || LAYOUT === 'counts';
+  const tracksText = (n) => `${n} ${n === 1 ? 'track' : 'tracks'}`;
+  const action = $derived(!LAYOUT || picked.length === 0 ? outcome.action : FOLLOW ? `Copy ${tracksText(need.trackCount)}` : 'Put on stick');
+  const adds = $derived(
+    wontFit
+      ? `Won't fit · ${formatBytes(need.bytes)}`
+      : picked.length === 0
+        ? ''
+        : LAYOUT === 'counts'
+          ? `+${formatBytes(need.bytes)}`
+          : `+${tracksText(need.trackCount)} · ${formatBytes(need.bytes)}`
+  );
 
   function rowKey(e, row) {
     if (e.key !== ' ' && e.key !== 'Enter') return;
@@ -112,7 +123,7 @@
     <span class="ff-setupv__bar" aria-hidden="true"><i style:width="{bar.usedPct}%"></i><b style:width="{bar.pickedPct}%"></b></span>
     <span class="ff-setupv__nums">
       <span class="ff-setupv__adds" data-setup-adds>
-        {#if wontFit}Won't fit · {formatBytes(need.bytes)}{:else if picked.length > 0}+{need.trackCount} {need.trackCount === 1 ? 'track' : 'tracks'} · {formatBytes(need.bytes)}{/if}
+        {adds}
       </span>
       <span>{space?.free ?? ''} free</span>
     </span>
@@ -199,6 +210,75 @@
   </div>
 {/snippet}
 
+{#snippet toggleMark(on)}
+  <span class="ff-toggle" class:ff-toggle--on={on}><span class="ff-toggle__track"><span class="ff-toggle__knob"></span></span></span>
+{/snippet}
+
+{#snippet follow()}
+  <div class="ff-stick-setup ff-setupf" data-stick-setup data-setup-layout={LAYOUT}>
+    {#if tree.length >= SEARCH_FROM}
+      <div class="ff-setupf__find"><FilterInput bind:value={query} placeholder="Find a playlist" /></div>
+    {/if}
+    {#if LAYOUT === 'heading'}
+      <div class="ff-setupf__head ff-setupf__head--title">
+        <span>On this stick</span>
+        <span class="ff-setupf__keeps" data-setup-follows>{@render syncGlyph()}Keeps up to date</span>
+      </div>
+    {:else}
+      <div class="ff-setupf__head ff-setupf__cells">
+        <span>Playlist</span>
+        <span>{LAYOUT === 'counts' ? '' : 'Tracks'}</span>
+        <span>On stick</span>
+      </div>
+    {/if}
+    <div class="ff-setupf__list" class:ff-stick-setup__list--long={tree.length >= SEARCH_FROM} role="group" aria-label="Playlists to put on the stick">
+      {#each rows as row (row.playlist.id)}
+        {@const on = row.inherited || picked.includes(row.playlist.id)}
+        {@const count = row.playlist.track_ids.length}
+        <span
+          class="ff-setupf__row ff-setupf__cells"
+          class:ff-setupf__row--on={on}
+          class:ff-setupf__row--inherited={row.inherited}
+          role="switch"
+          aria-checked={on}
+          aria-disabled={row.inherited}
+          tabindex="0"
+          data-setup-playlist={row.playlist.id}
+          data-setup-on={on}
+          style:padding-left="{8 + row.depth * 16}px"
+          onclick={() => toggle(row)}
+          onkeydown={(e) => rowKey(e, row)}
+        >
+          <span class="ff-setupf__name">
+            <span class="ff-stick-setup__name">{row.playlist.name}</span>
+            {#if row.playlist.is_folder}<Icon name="folder" size={12} />{/if}
+            {#if on && LAYOUT === 'glyph'}{@render syncGlyph()}{/if}
+          </span>
+          <span class="ff-setupf__count">{#if !row.playlist.is_folder}{on && LAYOUT === 'counts' ? tracksText(count) : count}{/if}</span>
+          {@render toggleMark(on)}
+        </span>
+      {:else}
+        <span class="ff-stick-setup__empty">{query.trim() ? `No playlist called "${query.trim()}"` : 'No playlists yet.'}</span>
+      {/each}
+    </div>
+    {#if foreignCount > 0}
+      <span class="ff-setupf__row ff-setupf__cells ff-setupf__fixed" data-setup-foreign={foreignCount}>
+        <span class="ff-setupf__name"><span class="ff-stick-setup__name">Already on stick</span><Icon name="lock" size={12} /></span>
+        <span class="ff-setupf__count">{LAYOUT === 'counts' ? tracksText(foreignCount) : foreignCount}</span>
+        {@render toggleMark(true)}
+      </span>
+    {/if}
+    {#if LAYOUT === 'counts'}
+      <span class="ff-setupf__row ff-setupf__cells ff-setupf__total" data-setup-total>
+        <span class="ff-setupf__name"><span class="ff-stick-setup__name">{name}</span><Icon name="usb" size={12} /></span>
+        <span class="ff-setupf__count">{tracksText(foreignCount + need.trackCount)}</span>
+        <span></span>
+      </span>
+    {/if}
+    <div class="ff-setupf__foot">{@render spaceBar()}</div>
+  </div>
+{/snippet}
+
 {#snippet visual()}
   <div class="ff-stick-setup ff-setupv ff-setupv--{LAYOUT}" data-stick-setup data-setup-layout={LAYOUT}>
     {#if LAYOUT === 'panes'}
@@ -247,9 +327,11 @@
   </div>
 {/snippet}
 
-<Dialog open={volumePath !== null} title={LAYOUT ? 'Set up stick' : copy.title} variant="wide" onClose={closeStickSetup}>
+<Dialog open={volumePath !== null} title={FOLLOW ? `Set up ${name}` : LAYOUT ? 'Set up stick' : copy.title} variant="wide" onClose={closeStickSetup}>
   {#snippet body()}
-    {#if volumePath && LAYOUT}
+    {#if volumePath && FOLLOW}
+      {@render follow()}
+    {:else if volumePath && LAYOUT}
       {@render visual()}
     {:else if volumePath}
       <div class="ff-stick-setup" data-stick-setup data-setup-variant={VARIANT}>
@@ -611,6 +693,125 @@
   }
   .ff-setupv__switch--on .ff-setupv__sync {
     visibility: visible;
+  }
+  :global(.ff-dialog:has(.ff-setupf) .ff-dialog__title) {
+    margin-bottom: 16px;
+  }
+  .ff-setupf {
+    gap: 0;
+    margin: 0 -8px;
+  }
+  .ff-setupf__find {
+    margin: 0 8px 12px;
+  }
+  .ff-setupf__cells {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 52px;
+    column-gap: 10px;
+    align-items: center;
+  }
+  .ff-setupf__cells > :last-child {
+    justify-self: end;
+  }
+  .ff-setupf__head {
+    box-sizing: border-box;
+    height: 28px;
+    margin: 0 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--ff-border);
+    color: var(--ff-muted);
+    font-size: var(--ff-type-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .ff-setupf__head--title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--ff-text);
+    font-size: var(--ff-type-compact);
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .ff-setupf__keeps {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ff-text-mid);
+    font-size: var(--ff-type-caption);
+    font-weight: 400;
+  }
+  .ff-setupf__list {
+    display: flex;
+    flex-direction: column;
+    max-height: min(300px, calc(100vh - 330px));
+    min-height: 60px;
+    overflow-y: auto;
+    padding: 4px 0;
+  }
+  .ff-setupf__row {
+    flex: 0 0 30px;
+    height: 30px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    border-radius: var(--ff-radius-sm);
+    color: var(--ff-text-mid);
+    font-size: var(--ff-type-compact);
+    cursor: default;
+  }
+  .ff-setupf__list .ff-setupf__row:hover {
+    background: var(--ff-elev-hi);
+  }
+  .ff-setupf__row :global(.ff-icon) {
+    color: var(--ff-muted);
+  }
+  .ff-setupf__row--on,
+  .ff-setupf__row--on .ff-setupf__count {
+    color: var(--ff-text);
+  }
+  .ff-setupf__row--inherited {
+    opacity: 0.55;
+  }
+  .ff-setupf__name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ff-setupf__name .ff-stick-setup__name {
+    flex: 0 1 auto;
+  }
+  .ff-setupf__count {
+    color: var(--ff-muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .ff-setupf__fixed {
+    margin: 0 8px;
+    padding: 0;
+    height: 38px;
+    border-top: 1px solid var(--ff-border);
+    border-radius: 0;
+    color: var(--ff-muted);
+  }
+  .ff-setupf__fixed .ff-toggle {
+    opacity: 0.35;
+  }
+  .ff-setupf__total {
+    margin: 0 8px;
+    padding: 0;
+    height: 38px;
+    border-top: 1px solid var(--ff-border);
+    border-radius: 0;
+    color: var(--ff-text);
+    font-weight: 500;
+  }
+  .ff-setupf__total .ff-setupf__count {
+    color: var(--ff-text);
+  }
+  .ff-setupf__foot {
+    margin: 12px 8px 0;
   }
   .ff-setupv__space {
     display: flex;

@@ -133,9 +133,9 @@ export function setupCopy(variant: SetupVariant | null, name: string, foreignCou
   return { title: `Set up ${name}`, lead: 'Pick the playlists to put on this stick.', pickStep: '', nextStep: '', foreign: stay, outcome: base };
 }
 
-export type SetupLayout = 'panes' | 'hero' | 'switches';
+export type SetupLayout = 'panes' | 'hero' | 'switches' | 'glyph' | 'heading' | 'counts';
 
-const SETUP_LAYOUT_BY_FLAG: Record<string, SetupLayout> = { d: 'panes', e: 'hero', f: 'switches' };
+const SETUP_LAYOUT_BY_FLAG: Record<string, SetupLayout> = { d: 'panes', e: 'hero', f: 'switches', g: 'glyph', h: 'heading', i: 'counts' };
 
 export function setupLayoutFrom(search: string): SetupLayout | null {
   const [name, value] = (new URLSearchParams(search).get('exp') ?? '').split(':');
