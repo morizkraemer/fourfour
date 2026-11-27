@@ -952,3 +952,4 @@
 2026-11-27 05:36 orchestrator Merlin on stick-setup r4: F (switches) best, but "synced at every plug-in" wording weird, UI still not right. Q84 spawn: round 5 refine F (g/h/i), fable medium, $6 cap, branch stick-setup-r5
 2026-11-27 05:53 orch-worker Q84 cost: $4.3345 (fable) — RESULT: head `abd098b` on `stick-setup-r5`, card `stick-setup` round 5 posted (open). ✅ **Done** - g, h, i built behind `?exp=stick-setup:g|h|i` - Round 5 poste [branch stick-setup-r5]
 2026-11-27 05:54 orchestrator Q84 stick-setup-r5 done [abd098b] ($4.33): F fixed (one edge, flat list, button Copy 14 tracks); variants g glyph / h 'On this stick' + 'Keeps up to date' / i counts; rec h; round 5 on card stick-setup
+2026-11-27 05:55 orchestrator Merlin picked h on stick-setup r5 (card done). Q85 spawn: finalize stick UI (h default, drop losing variants/flags), Mac tests + DMG; sonnet medium, $5 cap, branch stick-final
