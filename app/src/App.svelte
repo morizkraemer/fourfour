@@ -6,7 +6,7 @@
     / status bar (full width)
 -->
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   // Side-effect import: loads tokens.css + base.css globally
   import '$ds';
   import { Dialog, Button, ResizeHandle } from '$ds';
@@ -20,6 +20,9 @@
   import OrganizePanel  from './modules/OrganizePanel.svelte';
   import LazyMount from './lib/LazyMount.svelte';
   import { appDialogs, inspector, stickInspector, stickProblemPopover, stickView } from './lib/lazy-views.ts';
+  import { stickLayoutFrom } from './lib/stickKeep.ts';
+
+  const STICK_SPLIT = stickLayoutFrom(location.search) === 2;
   import { firstScreenShown, releaseAfterFallback } from './lib/afterFirstScreen.ts';
   import { announcer } from './stores/announce.svelte.ts';
   import { initFileHealth } from './stores/file-health.svelte.ts';
@@ -44,9 +47,20 @@
     confirmAnalysisPrompt,
     dismissAnalysisPrompt,
   } from './stores/library.svelte.ts';
-  import { sticks } from './stores/sticks.svelte.ts';
+  import { noteStickFingerprint, sticks } from './stores/sticks.svelte.ts';
   import { watchStick, unwatchSticksExcept, stickProblemView } from './stores/stick-sync.svelte.ts';
-  import { stickSelection } from './lib/stickEdits.ts';
+  import { stickFingerprint } from './lib/stickEdits.ts';
+  import { effectivePlaylistIds, unconfirmedPlaylistIds } from './lib/stickAsks.ts';
+  import {
+    acknowledgedIds,
+    declinedIds,
+    forgetOffered,
+    hasStickPrefs,
+    offerStickSetup,
+    setStickHeld,
+    startPrefs,
+  } from './stores/stick-asks.svelte.ts';
+  import { sidebarSelection } from './stores/sidebar-selection.svelte.ts';
   import { fileDrop, hoverFileDrop, clearFileDropHover, importDroppedPaths } from './stores/file-drop.svelte.ts';
   import { selectionCount } from './stores/selection.svelte.ts';
   import { getIsTauri } from './services/tauri.svelte.ts';
@@ -63,15 +77,35 @@
 
 
   let stickOnLeft = $derived(library.volumes.includes(ui.activeSidebarRow) ? ui.activeSidebarRow : null);
-  let inspectorVisible = $derived(ui.detailPaneOpen && (selectionCount() > 0 || !!stickOnLeft) && !ui.organize.expanded);
+  let inspectorVisible = $derived(
+    ui.detailPaneOpen && (selectionCount() > 0 || (!!stickOnLeft && !STICK_SPLIT)) && !ui.organize.expanded
+  );
 
   $effect(() => {
     unwatchSticksExcept(library.volumes);
+    forgetOffered(library.volumes);
     for (const volume of library.volumes) {
       const contents = sticks.byPath[volume];
       if (!contents) continue;
-      const followed = contents.playlist_ids.map((id) => library.playlists.find((p) => p.id === id)?.track_ids ?? []);
-      watchStick(volume, JSON.stringify([stickSelection(contents), followed]));
+      if (contents.stick_id == null) {
+        offerStickSetup(volume, untrack(() => [...sidebarSelection.ids]));
+        continue;
+      }
+      const playlists = library.playlists;
+      if (playlists.length === 0) continue;
+      const stickId = contents.stick_id;
+      if (!hasStickPrefs(stickId)) startPrefs(stickId, true, effectivePlaylistIds(playlists, contents.playlist_ids));
+      const unconfirmed = unconfirmedPlaylistIds(playlists, contents.playlist_ids, acknowledgedIds(stickId));
+      const declined = declinedIds(stickId);
+      const asking = unconfirmed.filter((id) => !declined.includes(id));
+      setStickHeld(volume, {
+        ids: asking,
+        names: asking.map((id) => playlists.find((p) => p.id === id)?.name ?? ''),
+        excluded: unconfirmed,
+      });
+      const fingerprint = stickFingerprint(contents, (id) => playlists.find((p) => p.id === id)?.track_ids);
+      noteStickFingerprint(volume, fingerprint);
+      watchStick(volume, `${fingerprint}|${unconfirmed.join()}`);
     }
   });
 

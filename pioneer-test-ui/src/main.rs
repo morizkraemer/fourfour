@@ -1182,6 +1182,7 @@ struct UsbPlaylistInfo {
     id: u32,
     name: String,
     track_count: usize,
+    track_ids: Vec<u32>,
 }
 
 #[derive(Serialize)]
@@ -1224,6 +1225,7 @@ fn read_usb_state(path: String) -> Result<Option<UsbStateResponse>, CommandError
             id: playlist.id,
             name: playlist.name,
             track_count: playlist.track_ids.len(),
+            track_ids: playlist.track_ids,
         })
         .collect();
 
@@ -1504,6 +1506,7 @@ fn main() {
             stick_commands::stick_remove_playlists,
             stick_commands::stick_set_keep_updated,
             stick_commands::stick_set_playlist_tracks,
+            stick_commands::import_stick_tracks,
             stick_commands::get_volume_capacity,
             stick_commands::plan_usb_sync,
             duplicate_commands::list_duplicate_groups,
@@ -1704,7 +1707,7 @@ mod tests {
         );
         assert_off_main_thread(
             include_str!("stick_commands.rs"),
-            &["get_stick", "stick_track_path", "stick_add_tracks", "stick_remove_tracks", "stick_add_playlists", "stick_remove_playlists", "stick_set_keep_updated", "stick_set_playlist_tracks", "get_volume_capacity"],
+            &["get_stick", "stick_track_path", "stick_add_tracks", "stick_remove_tracks", "stick_add_playlists", "stick_remove_playlists", "stick_set_keep_updated", "stick_set_playlist_tracks", "import_stick_tracks", "get_volume_capacity"],
         );
     }
 

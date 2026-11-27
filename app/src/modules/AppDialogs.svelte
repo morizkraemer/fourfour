@@ -2,6 +2,7 @@
   import Settings from './Settings.svelte';
   import CommandPalette from './CommandPalette.svelte';
   import StickSyncDialog from './StickSyncDialog.svelte';
+  import StickSetupDialog from './StickSetupDialog.svelte';
   import StickDropTip from './StickDropTip.svelte';
   import LibraryHealthDialog from './LibraryHealthDialog.svelte';
   import DuplicatesDialog from './DuplicatesDialog.svelte';
@@ -12,6 +13,7 @@
 <Settings />
 <CommandPalette />
 <StickSyncDialog />
+<StickSetupDialog />
 <StickDropTip />
 <LibraryHealthDialog />
 <DuplicatesDialog />
