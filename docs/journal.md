@@ -949,3 +949,4 @@
 2026-11-27 04:40 orchestrator Q83 spawn: stick setup round 4, layout explains it (live stick preview), little text; fable medium, $6 cap, branch stick-setup-r4. Month $352/450
 2026-11-27 05:09 orch-worker Q83 cost: $5.8550 (fable) — ✅ **Done** - Round 4 stands: head `8163ffe`, card `stick-setup` open - Smoke result already read: 242 passed, 0 failed ⚠️ The stopped task was only my wait loop [branch stick-setup-r4]
 2026-11-27 05:09 orchestrator Q83 stick-setup-r4 done [8163ffe] ($5.85): 3 visual layouts (two panes / stick on top / switches) as round 4 on card stick-setup, rec D two panes; smoke 242 pass
+2026-11-27 05:36 orchestrator Merlin on stick-setup r4: F (switches) best, but "synced at every plug-in" wording weird, UI still not right. Q84 spawn: round 5 refine F (g/h/i), fable medium, $6 cap, branch stick-setup-r5
