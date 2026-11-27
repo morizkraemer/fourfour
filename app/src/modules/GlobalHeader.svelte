@@ -12,7 +12,7 @@
   import StickDot from './StickDot.svelte';
   import { library, sidebarSourceLabel, tracksForSidebarSource, filterTracks } from '../stores/library.svelte.ts';
   import { ui, clearListFilter, setSearchText, openPalette } from '../stores/ui.svelte.ts';
-  import { statusOfStick, toggleStickProblem } from '../stores/stick-sync.svelte.ts';
+  import { statusOfStick, stickSync, toggleStickProblem } from '../stores/stick-sync.svelte.ts';
   import { showStickInfo } from '../shortcuts/navigation.ts';
   import { focusRegionEntry } from '../shortcuts/focus-regions.ts';
   import { searchModeForColumn } from '../lib/searchLayout.ts';
@@ -59,7 +59,7 @@
   let contextLabel = $derived(showingProblems ? 'Missing tracks' : sidebarSourceLabel(ui.activeSidebarRow));
   let searchCollapsed = $derived(ui.searchMode !== 'field');
   let analyzing = $derived(library.analyzing && library.analysisProgress.total > 0);
-  let stick = $derived(topbarStick(library.volumes.map((volume) => ({ volume, status: statusOfStick(volume) }))));
+  let stick = $derived(topbarStick(library.volumes.map((volume) => ({ volume, status: statusOfStick(volume) })), stickSync));
   let filterCountLabel = $derived(
     ui.listFilter.trim()
       ? `${filteredCount} / ${activeTracks.length}`
@@ -192,11 +192,12 @@
         type="button"
         class="ff-gheader__chip ff-gheader__chip--idle"
         data-stick-chip={stick.status.kind}
-        title={stick.status.tone === 'problem' ? 'See what is going on' : `Show ${stick.name}`}
+        title={stick.status.tone === 'problem' ? `${stick.status.label}. Click to see what is going on` : `${stick.status.label}. Click to show ${stick.name}`}
+        aria-label="{stick.name}: {stick.status.label}"
         onclick={(e) => (stick.status.tone === 'problem' ? toggleStickProblem(stick.volume, e.currentTarget) : void showStickInfo(stick.volume))}
       >
-        <StickDot tone={stick.status.tone} label={stick.status.label} />
-        {stick.name} <b>{stick.status.label}</b>{#if stick.others > 0}<span class="ff-gheader__chip-more">+{stick.others}</span>{/if}
+        <StickDot tone={stick.status.tone} label="" />
+        {stick.name}{#if stick.status.kind === 'syncing' && stick.progress}<b>{stick.progress}</b>{/if}{#if stick.others > 0}<span class="ff-gheader__chip-more">+{stick.others}</span>{/if}
       </button>
     {/if}
   </div>
