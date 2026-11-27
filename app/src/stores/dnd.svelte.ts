@@ -35,6 +35,7 @@ export const dnd = $state({
   dropNewPlaylist: false,
   /** Sidebar playlist receiving a drop */
   dropPlaylistId: null as number | null,
+  dropLibrary: false,
   dropFolderId: null as number | null,
   /** Organize-drawer playlist card receiving a drop */
   dropCardPlaylistId: null as number | null,
@@ -77,6 +78,7 @@ export function startTrackDrag(
   dnd.dropRowIndex = null;
   dnd.dropPanelSourceId = null;
   dnd.dropPlaylistId = null;
+  dnd.dropLibrary = false;
   dnd.dropCardPlaylistId = null;
   dnd.dropStickPath = null;
   dnd.dropRibbon = false;
@@ -89,6 +91,7 @@ export function updateTrackDropTarget(clientX: number, clientY: number) {
   if (dnd.kind !== 'tracks') return;
 
   const hit = document.elementFromPoint(clientX, clientY);
+  dnd.dropLibrary = !!hit?.closest('[data-drop-library]');
   const playlistCard = hit?.closest('[data-drop-playlist-id]');
   const stickCard = hit?.closest('[data-drop-stick-path]');
   dnd.dropPlayer = !!hit?.closest('[data-drop-player]');
@@ -194,6 +197,7 @@ export function endDrag() {
   dnd.dropRowIndex = null;
   dnd.dropPanelSourceId = null;
   dnd.dropPlaylistId = null;
+  dnd.dropLibrary = false;
   dnd.dropFolderId = null;
   dnd.dropCardPlaylistId = null;
   dnd.dropStickPath = null;

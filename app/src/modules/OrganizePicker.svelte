@@ -247,6 +247,9 @@
     gap: var(--ff-space-5);
   }
 
+  .ff-picker__sticks :global(.ff-dcard--stick .ff-status-dot) {
+    display: none;
+  }
   .ff-picker__sticks {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
