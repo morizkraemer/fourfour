@@ -9,6 +9,8 @@ import {
   setupOutcome,
   setupSpace,
   setupVariantFrom,
+  setupLayoutFrom,
+  setupBar,
   unconfirmedPlaylistIds,
   type PlaylistNode,
 } from './stickAsks.ts';
@@ -125,5 +127,24 @@ describe('setupCopy', () => {
       expect(copy(flag, blocked).outcome).toMatchObject({ tone: 'blocked', text: blocked.text, action: copy(flag).outcome.action });
       expect(copy(flag, idle).outcome).toMatchObject({ tone: 'idle', action: 'Set up stick' });
     }
+  });
+});
+
+describe('setup layouts', () => {
+  it('reads the layout from the flag and leaves the copy versions alone', () => {
+    expect(setupLayoutFrom('?exp=stick-setup:d')).toBe('panes');
+    expect(setupLayoutFrom('?exp=stick-setup:e')).toBe('hero');
+    expect(setupLayoutFrom('?exp=stick-setup:f')).toBe('switches');
+    expect(setupLayoutFrom('?exp=stick-setup:a')).toBeNull();
+    expect(setupVariantFrom('?exp=stick-setup:d')).toBeNull();
+    expect(setupLayoutFrom('')).toBeNull();
+  });
+
+  it('splits the space bar into used, picked and free', () => {
+    expect(setupBar(100, 40, 0)).toEqual({ usedPct: 60, pickedPct: 0 });
+    expect(setupBar(100, 40, 10)).toEqual({ usedPct: 60, pickedPct: 10 });
+    expect(setupBar(1000, 400, 1)).toEqual({ usedPct: 60, pickedPct: 1.5 });
+    expect(setupBar(100, 40, 70)).toEqual({ usedPct: 60, pickedPct: 40 });
+    expect(setupBar(0, 0, 5)).toEqual({ usedPct: 0, pickedPct: 0 });
   });
 });

@@ -5,9 +5,11 @@
   import { setupAsk, closeStickSetup } from '../stores/stick-asks.svelte.ts';
   import { confirmStickSetup, formatBytes } from '../stores/stick-sync.svelte.ts';
   import { planUsbSync } from '../services/tauri.svelte.ts';
-  import { effectivePlaylistIds, setupCopy, setupOutcome, setupSpace, setupVariantFrom } from '../lib/stickAsks.ts';
+  import { effectivePlaylistIds, setupCopy, setupOutcome, setupSpace, setupVariantFrom, setupLayoutFrom, setupBar } from '../lib/stickAsks.ts';
 
   const VARIANT = typeof location === 'undefined' ? null : setupVariantFrom(location.search);
+
+  const LAYOUT = typeof location === 'undefined' ? null : setupLayoutFrom(location.search);
 
   const SEARCH_FROM = 13;
 
@@ -78,6 +80,16 @@
       .catch(() => {});
   });
 
+  const bar = $derived(setupBar(capacity?.total_bytes ?? 0, capacity?.free_bytes ?? 0, need.bytes));
+  const onStickRows = $derived(tree.filter((r) => picked.includes(r.playlist.id)));
+  const action = $derived(LAYOUT && picked.length > 0 ? 'Put on stick' : outcome.action);
+
+  function rowKey(e, row) {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    toggle(row);
+  }
+
   function toggle(row) {
     if (row.inherited) return;
     const id = row.playlist.id;
@@ -89,9 +101,157 @@
   }
 </script>
 
-<Dialog open={volumePath !== null} title={copy.title} variant="wide" onClose={closeStickSetup}>
+{#snippet syncGlyph()}
+  <svg class="ff-setupv__sync" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />
+  </svg>
+{/snippet}
+
+{#snippet spaceBar()}
+  <div class="ff-setupv__space" class:ff-setupv__space--over={wontFit} data-setup-outcome={outcome.tone}>
+    <span class="ff-setupv__bar" aria-hidden="true"><i style:width="{bar.usedPct}%"></i><b style:width="{bar.pickedPct}%"></b></span>
+    <span class="ff-setupv__nums">
+      <span class="ff-setupv__adds" data-setup-adds>
+        {#if wontFit}Won't fit · {formatBytes(need.bytes)}{:else if picked.length > 0}+{need.trackCount} {need.trackCount === 1 ? 'track' : 'tracks'} · {formatBytes(need.bytes)}{/if}
+      </span>
+      <span>{space?.free ?? ''} free</span>
+    </span>
+  </div>
+{/snippet}
+
+{#snippet followLabel()}
+  <span class="ff-setupv__label" data-setup-follows>{@render syncGlyph()}Synced at every plug-in</span>
+{/snippet}
+
+{#snippet foreignGroup()}
+  {#if foreignCount > 0}
+    <span class="ff-setupv__label ff-setupv__label--quiet"><Icon name="lock" size={11} />Already on stick</span>
+    <span class="ff-setupv__srow ff-setupv__srow--quiet" data-setup-foreign={foreignCount}>
+      <span class="ff-stick-setup__name">{foreignCount} {foreignCount === 1 ? 'track' : 'tracks'}</span>
+      <span class="ff-stick-setup__count">stays</span>
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet onStick(removable)}
+  {@render followLabel()}
+  {#each onStickRows as row (row.playlist.id)}
+    <span class="ff-setupv__srow" data-setup-on-stick={row.playlist.id}>
+      <Icon name={row.playlist.is_folder ? 'folder' : 'list'} size={12} />
+      <span class="ff-stick-setup__name">{row.playlist.name}</span>
+      {#if !row.playlist.is_folder}<span class="ff-stick-setup__count">+{row.playlist.track_ids.length}</span>{/if}
+      {#if removable}
+        <button class="ff-setupv__remove" type="button" aria-label="Take {row.playlist.name} off" onclick={() => toggle(row)}><Icon name="x" size={12} /></button>
+      {/if}
+    </span>
+  {:else}
+    <span class="ff-setupv__srow ff-setupv__srow--empty">No playlists yet</span>
+  {/each}
+  {@render foreignGroup()}
+{/snippet}
+
+{#snippet pickList(kind)}
+  {#if tree.length >= SEARCH_FROM}
+    <FilterInput bind:value={query} placeholder="Find a playlist" />
+  {/if}
+  <div class="ff-stick-setup__list ff-setupv__list" class:ff-stick-setup__list--long={tree.length >= SEARCH_FROM} role="group" aria-label="Playlists to put on the stick">
+    {#each kind === 'add' ? rows.filter((r) => !r.inherited && !picked.includes(r.playlist.id)) : rows as row (row.playlist.id)}
+      {@const on = row.inherited || picked.includes(row.playlist.id)}
+      <span
+        class="ff-stick-setup__row"
+        class:ff-checkbox={kind === 'check'}
+        class:ff-checkbox--on={kind === 'check' && on}
+        class:ff-stick-setup__row--inherited={row.inherited}
+        role="checkbox"
+        aria-checked={on}
+        aria-disabled={row.inherited}
+        tabindex="0"
+        data-setup-playlist={row.playlist.id}
+        data-setup-on={on}
+        style:padding-left="{8 + row.depth * 18}px"
+        onclick={() => toggle(row)}
+        onkeydown={(e) => rowKey(e, row)}
+      >
+        {#if kind === 'check'}
+          <span class="ff-checkbox__box">
+            <svg class="ff-checkbox__icon" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+              <polyline points="2,5.5 4.2,7.5 8,2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        {/if}
+        {#if row.playlist.is_folder}<Icon name="folder" size={12} />{/if}
+        <span class="ff-checkbox__label ff-stick-setup__name">{row.playlist.name}</span>
+        {#if !row.playlist.is_folder}<span class="ff-stick-setup__count">{row.playlist.track_ids.length}</span>{/if}
+        {#if kind === 'switch'}
+          <span class="ff-setupv__switch" class:ff-setupv__switch--on={on}>
+            {@render syncGlyph()}
+            <span class="ff-toggle" class:ff-toggle--on={on}><span class="ff-toggle__track"><span class="ff-toggle__knob"></span></span></span>
+          </span>
+        {:else if kind === 'add'}
+          <Icon name="plus" size={12} />
+        {/if}
+      </span>
+    {:else}
+      <span class="ff-stick-setup__empty">
+        {query.trim() ? `No playlist called "${query.trim()}"` : kind === 'add' && tree.length > 0 ? 'Everything is on the stick.' : 'No playlists yet.'}
+      </span>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet visual()}
+  <div class="ff-stick-setup ff-setupv ff-setupv--{LAYOUT}" data-stick-setup data-setup-layout={LAYOUT}>
+    {#if LAYOUT === 'panes'}
+      <div class="ff-setupv__panes">
+        <section class="ff-setupv__pane">
+          <span class="ff-setupv__head"><Icon name="disc" size={13} />Library</span>
+          {@render pickList('check')}
+        </section>
+        <span class="ff-setupv__link" aria-hidden="true"><Icon name="chevron-right" size={14} /></span>
+        <section class="ff-setupv__pane ff-setupv__stick" data-setup-stick>
+          <span class="ff-setupv__head"><Icon name="usb" size={13} />{name}</span>
+          <div class="ff-setupv__contents">{@render onStick(false)}</div>
+          {@render spaceBar()}
+        </section>
+      </div>
+    {:else if LAYOUT === 'hero'}
+      <section class="ff-setupv__stick ff-setupv__stick--hero" data-setup-stick>
+        <span class="ff-setupv__head ff-setupv__head--hero"><Icon name="usb" size={18} />{name}</span>
+        {@render spaceBar()}
+        <div class="ff-setupv__contents">{@render onStick(true)}</div>
+      </section>
+      <span class="ff-setupv__head"><Icon name="plus" size={13} />Add from library</span>
+      {@render pickList('add')}
+    {:else}
+      <div class="ff-setupv__cols">
+        <span class="ff-setupv__head"><Icon name="disc" size={13} />Library</span>
+        <span class="ff-setupv__head"><Icon name="usb" size={13} />{name}</span>
+      </div>
+      {@render pickList('switch')}
+      <div class="ff-setupv__contents ff-setupv__contents--flat">
+        <span class="ff-setupv__srow" class:ff-setupv__srow--quiet={picked.length === 0} data-setup-follows-row>
+          {@render syncGlyph()}
+          <span class="ff-stick-setup__name">{picked.length === 0 ? 'No playlists yet' : `${picked.length} ${picked.length === 1 ? 'playlist' : 'playlists'}`}</span>
+          <span class="ff-stick-setup__count" data-setup-follows>synced at every plug-in</span>
+        </span>
+        {#if foreignCount > 0}
+          <span class="ff-setupv__srow ff-setupv__srow--quiet" data-setup-foreign={foreignCount}>
+            <Icon name="lock" size={12} />
+            <span class="ff-stick-setup__name">{foreignCount} {foreignCount === 1 ? 'track' : 'tracks'} already on stick</span>
+            <span class="ff-stick-setup__count">stays</span>
+          </span>
+        {/if}
+      </div>
+      {@render spaceBar()}
+    {/if}
+  </div>
+{/snippet}
+
+<Dialog open={volumePath !== null} title={LAYOUT ? 'Set up stick' : copy.title} variant="wide" onClose={closeStickSetup}>
   {#snippet body()}
-    {#if volumePath}
+    {#if volumePath && LAYOUT}
+      {@render visual()}
+    {:else if volumePath}
       <div class="ff-stick-setup" data-stick-setup data-setup-variant={VARIANT}>
         {#snippet foreign()}
           {#if foreignCount > 0}
@@ -164,7 +324,7 @@
   {/snippet}
   {#snippet actions()}
     <Button label="Not now" variant="ghost" title="Leave {name} as it is, read-only in fourfour" onclick={closeStickSetup} />
-    <Button label={outcome.action} variant="primary" disabled={wontFit} onclick={confirm} />
+    <Button label={action} variant="primary" disabled={wontFit} onclick={confirm} />
   {/snippet}
 </Dialog>
 
@@ -280,6 +440,210 @@
     font-variant-numeric: tabular-nums;
   }
   .ff-stick-setup__outcome--blocked {
+    color: var(--ff-status-warn);
+  }
+  :global(.ff-dialog:has(.ff-setupv--panes)) {
+    width: min(660px, calc(100vw - 48px));
+  }
+  :global(.ff-dialog:has(.ff-setupv) .ff-dialog__title) {
+    margin-bottom: 12px;
+  }
+  .ff-setupv__panes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+    align-items: stretch;
+    min-height: 0;
+  }
+  .ff-setupv__pane {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 0;
+  }
+  .ff-setupv__head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ff-text);
+    font-size: var(--ff-type-compact);
+    font-weight: 500;
+  }
+  .ff-setupv__head--hero {
+    font-size: var(--ff-type-h2);
+    gap: 8px;
+  }
+  .ff-setupv__link {
+    align-self: center;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background: var(--ff-elev-hi);
+    color: var(--ff-text-mid);
+  }
+  .ff-setupv__stick {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ff-setupv__stick--hero {
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--ff-border-hi);
+    border-radius: var(--ff-radius-lg);
+    background: var(--ff-surface);
+  }
+  .ff-setupv__contents {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--ff-border);
+    border-radius: var(--ff-radius-lg);
+    background: var(--ff-surface);
+    box-sizing: border-box;
+  }
+  .ff-setupv__stick--hero .ff-setupv__contents,
+  .ff-setupv__contents--flat {
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .ff-setupv__contents--flat .ff-setupv__srow {
+    padding: 0 12px;
+  }
+  .ff-setupv__srow--quiet .ff-setupv__sync {
+    color: var(--ff-muted);
+  }
+  .ff-setupv__stick--hero .ff-setupv__contents {
+    max-height: 200px;
+  }
+  .ff-setupv__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px 4px;
+    color: var(--ff-text-mid);
+    font-size: var(--ff-type-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .ff-setupv__label--quiet {
+    margin-top: 6px;
+    color: var(--ff-muted);
+  }
+  .ff-setupv__sync {
+    flex: none;
+    color: var(--ff-status-online);
+  }
+  .ff-setupv__srow {
+    display: flex;
+    align-items: center;
+    flex: 0 0 28px;
+    gap: 8px;
+    padding: 0 8px;
+    color: var(--ff-text);
+    font-size: var(--ff-type-compact);
+    box-sizing: border-box;
+  }
+  .ff-setupv__srow--quiet,
+  .ff-setupv__srow--quiet :global(.ff-stick-setup__name) {
+    color: var(--ff-muted);
+  }
+  .ff-setupv__srow--empty {
+    margin: 0 4px;
+    justify-content: center;
+    border: 1px dashed var(--ff-border-hi);
+    border-radius: var(--ff-radius-sm);
+    color: var(--ff-muted);
+    font-size: var(--ff-type-caption);
+  }
+  .ff-setupv__remove {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin-right: -4px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ff-radius-sm);
+    background: none;
+    color: var(--ff-muted);
+    cursor: default;
+  }
+  .ff-setupv__remove:hover {
+    background: var(--ff-elev-hi);
+    color: var(--ff-text);
+  }
+  .ff-setupv__list {
+    background: var(--ff-bg);
+  }
+  .ff-setupv--panes .ff-setupv__list,
+  .ff-setupv--panes .ff-setupv__contents {
+    height: min(288px, calc(100vh - 290px));
+    max-height: none;
+  }
+  .ff-setupv--hero .ff-setupv__list {
+    max-height: min(176px, calc(100vh - 420px));
+  }
+  .ff-setupv__list :global(.ff-icon:last-child) {
+    color: var(--ff-muted);
+  }
+  .ff-setupv__cols {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 12px 0 0;
+  }
+  .ff-setupv__switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 12px;
+  }
+  .ff-setupv__switch .ff-setupv__sync {
+    visibility: hidden;
+  }
+  .ff-setupv__switch--on .ff-setupv__sync {
+    visibility: visible;
+  }
+  .ff-setupv__space {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ff-setupv__bar {
+    display: flex;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--ff-elev-hi);
+    overflow: hidden;
+  }
+  .ff-setupv__bar i {
+    background: var(--ff-muted);
+  }
+  .ff-setupv__bar b {
+    background: var(--ff-accent);
+    transition: width var(--ff-motion-fast) var(--ff-easing);
+  }
+  .ff-setupv__nums {
+    display: flex;
+    justify-content: space-between;
+    color: var(--ff-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .ff-setupv__adds {
+    color: var(--ff-text);
+  }
+  .ff-setupv__space--over .ff-setupv__bar b {
+    background: var(--ff-status-warn);
+  }
+  .ff-setupv__space--over .ff-setupv__adds {
     color: var(--ff-status-warn);
   }
 </style>

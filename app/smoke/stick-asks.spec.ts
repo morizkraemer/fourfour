@@ -298,6 +298,47 @@ for (const variant of SETUP_VARIANTS) {
   });
 }
 
+const SETUP_LAYOUTS = ['d', 'e', 'f'];
+
+for (const flag of SETUP_LAYOUTS) {
+  test.describe(`setup layout ${flag}`, () => {
+    test.use({ sticks: { [RB_STICK]: rekordboxStick() }, prefs: {} });
+
+    test('shows what the stick will hold and writes only on the button', async ({ page }) => {
+      await page.goto(`/?exp=stick-setup:${flag}`);
+      await expect(setup(page)).toHaveAttribute('data-setup-layout', /panes|hero|switches/);
+      await expect(setup(page).locator('[data-setup-foreign]')).toContainText('4 tracks');
+      await expect(setup(page).locator('[data-setup-follows]')).toHaveText(/synced at every plug-in/i);
+      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'idle');
+      await page.locator('[data-setup-playlist="1"]').click();
+      await page.locator('[data-setup-playlist="2"]').click();
+      await expect(setup(page).locator(flag === 'f' ? '[data-setup-on="true"]' : '[data-setup-on-stick]')).toHaveCount(2);
+      await expect(page.locator('[data-setup-adds]')).toHaveText('+14 tracks · 630.0 MB');
+      await page.mouse.move(40, 40);
+      await shot(page, `setup-r4-${flag}`);
+      expect(await invokes(page)).not.toContain('sync_usb_many');
+      await page.getByRole('button', { name: 'Put on stick' }).click();
+      await expect(setup(page)).toHaveCount(0);
+      await expect.poll(() => invokes(page)).toContain('stick_add_playlists');
+    });
+  });
+
+  test.describe(`setup layout ${flag}: stick too small`, () => {
+    test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, total: 7.8 * GB, free: 0.6 * GB }) }, prefs: {} });
+
+    test('turns the bar amber and blocks the button', async ({ page }) => {
+      await page.goto(`/?exp=stick-setup:${flag}`);
+      await page.locator('[data-setup-playlist="1"]').click();
+      await page.locator('[data-setup-playlist="9"]').click();
+      await expect(outcome(page)).toHaveAttribute('data-setup-outcome', 'blocked');
+      await expect(page.locator('[data-setup-adds]')).toHaveText("Won't fit · 1.1 GB");
+      await expect(page.getByRole('button', { name: 'Put on stick' })).toBeDisabled();
+      await page.mouse.move(40, 40);
+      await shot(page, `setup-r4-${flag}-wont-fit`);
+    });
+  });
+}
+
 test.describe('setup: many playlists', () => {
   test.use({ sticks: { [MK_BLANK]: stick({ stickId: null, free: 62.4 * GB }) }, prefs: {}, extraPlaylists: 60 });
 

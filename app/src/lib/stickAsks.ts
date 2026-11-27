@@ -132,3 +132,23 @@ export function setupCopy(variant: SetupVariant | null, name: string, foreignCou
     };
   return { title: `Set up ${name}`, lead: 'Pick the playlists to put on this stick.', pickStep: '', nextStep: '', foreign: stay, outcome: base };
 }
+
+export type SetupLayout = 'panes' | 'hero' | 'switches';
+
+const SETUP_LAYOUT_BY_FLAG: Record<string, SetupLayout> = { d: 'panes', e: 'hero', f: 'switches' };
+
+export function setupLayoutFrom(search: string): SetupLayout | null {
+  const [name, value] = (new URLSearchParams(search).get('exp') ?? '').split(':');
+  return name === 'stick-setup' ? (SETUP_LAYOUT_BY_FLAG[value] ?? null) : null;
+}
+
+const MIN_PICKED_PCT = 1.5;
+
+export function setupBar(totalBytes: number, freeBytes: number, pickedBytes: number): { usedPct: number; pickedPct: number } {
+  if (totalBytes <= 0) return { usedPct: 0, pickedPct: 0 };
+  const usedPct = Math.min(100, Math.max(0, ((totalBytes - freeBytes) / totalBytes) * 100));
+  const room = 100 - usedPct;
+  if (pickedBytes <= 0) return { usedPct, pickedPct: 0 };
+  if (pickedBytes > freeBytes) return { usedPct, pickedPct: room };
+  return { usedPct, pickedPct: Math.min(room, Math.max(MIN_PICKED_PCT, (pickedBytes / totalBytes) * 100)) };
+}
