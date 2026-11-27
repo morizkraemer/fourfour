@@ -154,3 +154,19 @@ Three layouts that show the concept instead of saying it, behind `?exp=stick-set
 - e, stick as hero: one column. A stick card on top (name, bar, the two groups; each picked playlist has an x), under it "Add from library" with the playlists not yet on it and a + per row. Picking moves a row up into the card.
 - f, switches: one list, one switch per playlist under the stick's name, a sync glyph beside each switch that is on. Two summary rows under it: "2 playlists - synced at every plug-in" and "4 tracks already on stick - stays", then the bar.
 - Recommended: d. Left is what you have, right is what the stick will hold, so the outcome is visible before the button. f is the lightest if the split still feels like much. Remove the flag and the losers when Merlin picks.
+
+## Stick setup switches refined (2026-11-27, branch `stick-setup-r5`, lab card `stick-setup`)
+Merlin on round 4: "f is best but still not there. the synced at every plug-in is weird wording and the ui is still not right".
+What was off in f:
+- Four left edges and three right edges (boxed list, inset summary rows, full-width bar), and a "Library / NAME" header pair that promised two columns the rows did not have.
+- Track counts floated mid-row next to a green glyph and a white switch: two signals for one state, and the folder icon pushed one name out of line.
+- Three stacked summaries said the same thing ("2 playlists - synced at every plug-in", "4 tracks already on stick - stays", the bar), and the button did not say what it does.
+Fixed in all three new versions, behind `?exp=stick-setup:g|h|i` (a-f and no flag unchanged; `follow` snippet in `StickSetupDialog.svelte`):
+- Flat list like the stick page, one left and one right edge shared by title, rows, bar and button. Columns: name, tracks, switch. Folder, lock and stick icons trail the name so every name starts on the same edge.
+- Title "Set up NAME". On rows are bright, off rows grey. "Synced at every plug-in" is gone.
+- Other apps' music is the last row: "Already on stick", lock, its count and a dimmed switch that is on and cannot be turned off.
+- One bar under it ("+14 tracks - 630.0 MB", "11.2 GB free"; amber "Won't fit - 1.1 GB" and the button disabled). Button "Copy 14 tracks" (Set up stick when nothing is on).
+- g, glyph: column heads Playlist / Tracks / On stick, no sync words. A green sync glyph appears after the name of every playlist that is on.
+- h, heading: the list is headed "On this stick", with the glyph and "Keeps up to date" on the right. No column heads, no glyph in the rows.
+- i, counts: no glyph, no phrase. A row that is on reads "6 tracks", "Already on stick" reads "4 tracks", and a total row "NAME - 18 tracks" sits above the bar ("+630.0 MB").
+- Recommended: h. One short phrase a DJ would say tells a Rekordbox user this is not a one-time export; g leaves that to a glyph, i reads as a one-off copy. Remove the flag and the losers when Merlin picks.
