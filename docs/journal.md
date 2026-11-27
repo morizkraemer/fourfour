@@ -947,3 +947,5 @@
 2026-11-26 05:27 orchestrator Q82 stick-setup-r3 done [d906fe1] ($3.13): 3 copy versions (Link / Like Export / 3 steps) as round 3 on card stick-setup, rec C
 2026-11-27 03:50 orchestrator Merlin on stick-setup r3: "too dumbed down, the ui should explain whats happening not a lot of text". STATE refreshed
 2026-11-27 04:40 orchestrator Q83 spawn: stick setup round 4, layout explains it (live stick preview), little text; fable medium, $6 cap, branch stick-setup-r4. Month $352/450
+2026-11-27 05:09 orch-worker Q83 cost: $5.8550 (fable) — ✅ **Done** - Round 4 stands: head `8163ffe`, card `stick-setup` open - Smoke result already read: 242 passed, 0 failed ⚠️ The stopped task was only my wait loop [branch stick-setup-r4]
+2026-11-27 05:09 orchestrator Q83 stick-setup-r4 done [8163ffe] ($5.85): 3 visual layouts (two panes / stick on top / switches) as round 4 on card stick-setup, rec D two panes; smoke 242 pass
