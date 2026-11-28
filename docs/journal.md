@@ -956,3 +956,4 @@
 2026-11-27 06:35 orch-worker Q85 cost: $3.0124 (sonnet) — ✅ **Done** - Variant h is now the only setup dialog. No flags are left. - Code and tests removed: setup a-g and i, stick-keep a/b/c, stick-layout 1 and the roun [branch stick-final]
 2026-11-27 06:35 orchestrator Q85 stick-final [04fe27a] ($3.01): h only, losing variants + flags removed, decisions doc; dev validation green (vitest 1201, smoke 226); Mac DMG not built (mbp ssh timeout); note: won't-fit stick shows warning but no Sync now in layout 2
 2026-11-28 05:03 orchestrator stick-final Mac DMG build 2303 [04fe27a]: check-dmg failures=0, Mac cargo test 946 passed 0 failed; at ~/dev/build/fourfour-mac/build/mac/dmg-20261128-1234/; not installed (waits on Merlin)
+2026-11-28 05:12 orchestrator installed build 2303 (stick-final 04fe27a) in /Applications on Merlin's go; self-check ok; previous kept as fourfour.app.prev
