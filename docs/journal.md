@@ -957,3 +957,4 @@
 2026-11-27 06:35 orchestrator Q85 stick-final [04fe27a] ($3.01): h only, losing variants + flags removed, decisions doc; dev validation green (vitest 1201, smoke 226); Mac DMG not built (mbp ssh timeout); note: won't-fit stick shows warning but no Sync now in layout 2
 2026-11-28 05:03 orchestrator stick-final Mac DMG build 2303 [04fe27a]: check-dmg failures=0, Mac cargo test 946 passed 0 failed; at ~/dev/build/fourfour-mac/build/mac/dmg-20261128-1234/; not installed (waits on Merlin)
 2026-11-28 05:12 orchestrator installed build 2303 (stick-final 04fe27a) in /Applications on Merlin's go; self-check ok; previous kept as fourfour.app.prev
+2026-11-29 01:32 orchestrator recon: weekly recon per PM; STATE refreshed (stick-final + build 2303, CI item 15 closed, Q8 landed, worktree count); AGENTS/CLAUDE match the skill; skill text says month cap $480 vs $450 in AGENTS/memory; run limit <=3 workers ends 2026-11-30

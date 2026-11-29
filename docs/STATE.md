@@ -1,6 +1,6 @@
 # fourfour - state
 
-_Updated: 2026-11-27 by orchestrator on `dev`. Live state only, max ~80 lines. History → docs/journal.md, facts → memory._
+_Updated: 2026-11-29 by orchestrator (weekly recon) on `dev`. Live state only, max ~80 lines. History → docs/journal.md, facts → memory._
 _Archived detail: docs/state-archive-2026-10-28.md_
 
 ## Direction
@@ -17,12 +17,13 @@ Public macOS beta: a .dmg that scans a folder, analyzes it in Rust and exports a
 AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB writes on dev; those are `[mac]`. Workers: API credit runs with per-run --budget; shared cap per month across projects. Master push only with Merlin's OK per push.
 
 ## Branches and builds
-- master 15001c9 (pushed 2026-11-26): + CI cleanup (all 5 jobs green), palette/table leak fix. 5 docs commits unpushed.
-- Mac: build 2242 (stick-r6-test, layout 2 default) in /Applications 2026-11-25, bundle id app.ffdj.library. Blog post published 2026-11-22.
+- master 15001c9 (pushed 2026-11-26): + CI cleanup (all 5 jobs green), palette/table leak fix. 14 docs commits unpushed.
+- stick-final 04fe27a (unlanded): stick split layout + plug-in auto-sync with asks + setup dialog h. Dev green (vitest 1201, smoke 226); Mac cargo test 946/0; check-dmg ok.
+- Mac: build 2303 (stick-final) in /Applications 2026-11-28 on Merlin's go (2242 kept as fourfour.app.prev), bundle id app.ffdj.library. Blog post published 2026-11-22.
 - Analysis branches (not merged, all off): phrase-r2 4cc1ab9, truth-eval 19f31bf, genre-r1 60cd1f9, h2h-rekordbox d591713, mac-2025-run 2171b43.
 
 ## Waiting on Merlin
-1. Stick setup dialog (card stick-setup, round 3): r1 too much, r2 copy unclear, r3 too dumbed down - wants the UI to show what happens, little text. Stick layout (r6 split) + asks (auto-sync guards) liked; all on branches stick-r6-test -> stick-asks -> stick-setup-r3 d906fe1, unlanded
+1. Stick UI final: try build 2303, then merge stick-final into master (needs OK) and push (needs OK). Note: a won't-fit stick shows the warning but no "Sync now" in layout 2 - rec: OK for now - branch: stick-final 04fe27a
 2. FF-GOLDEN: small Rekordbox export on INTENSO (5 tracks; exports A, A2, B, copied off between each). Gates the writer v2 byte diff - branch: writer-v2 (in master)
 3. Mo's CDJ-3000 test of writer v2: steps still to write. rec: I write them, you OK filing them as an issue - branch: master
 4. Security review (public repo, report ~/dev/pm/reviews/2026-11-23-security-fourfour.md; no fixes run, ranked):
@@ -32,7 +33,6 @@ AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB 
    d. /Users/merlinkraemer and /home/merlin paths in tests, scripts, docs. rec: neutral paths over time
    e. Draft DMGs may embed build paths. rec: check before publishing any release
 6. `.claude/settings.local.json` allows `git push *`, bypassing the push ask. rec: remove that allow line (Merlin edits it)
-15. CI on 3 OSes never run on GitHub. rec: OK to push r63-ci-v3 for a first run - branch: r63-ci-v3 f0827da
 16. Bar 1 rule (in master): 5 regressions never listened to. rec: listen on the Mac - branch: master
 21. Q50 rten 0.27 bump: slower, logits drift. rec: drop - branch: q50-rten27
 24. Bundle id final name. rec: pick before public beta - branch: none
@@ -50,18 +50,18 @@ AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB 
 
 ## Queue
 ### Genre [paused 2026-11-25 per Merlin] - r2: data is the limit; branches genre-r2-data, genre-r2-beatfeat kept
-### Stick UI [review] [box] - layout r6 + asks + setup dialog rounds; next: setup dialog round 4, then land the stick branch on master
+### Stick UI [review] [box] - finalized on stick-final (setup dialog h picked in round 5); build 2303 installed; next: Merlin tries it, then merge
 ### Q63 Writer v2 [in master, off] - next: FF-GOLDEN byte diff (slice 4), then Mo's CDJ-3000 check, then make it default
-### Q8 Cross-platform CI [waiting, 15]
+### Q8 Cross-platform CI [landed 2026-11-26] - ci.yml green on Linux, macOS, Windows
 ### Later
 - bench_analysis --dump pairs results off by one after a failed file.
 - Stick read for Rekordbox-only sticks: plan docs/plans/stick-read-2026-11-22.md.
-- Clean old worktrees and cargo caches.
+- Clean old worktrees and cargo caches: 72 worktrees, 98 branches not in master; dev disk 70% (103 GB free).
 
 ## Run
 status: idle · no queue run. Next only on Merlin's go.
 review: https://dev.tail87069a.ts.net:4220 (lab cards)
 
 ## Rundown
-2026-11-24/27: Mac tests green; CI fixed and on master; WebKit table leak found + fixed (master, pushed); genre paused. Stick UI: r6 split layout + plug-in auto-sync with asks liked (build 2242 installed); setup dialog in round 3.
-Next: setup dialog round 4, land stick branch, FF-GOLDEN export, Mo's CDJ test.
+2026-11-24/29: Mac tests green; CI fixed and on master; WebKit table leak fixed (master, pushed); genre paused. Stick UI finished over 5 setup-dialog rounds (h picked) on stick-final; build 2303 installed on the Mac 2026-11-28. Credits month $413/450.
+Next: Merlin tries 2303, merge + push stick-final, FF-GOLDEN export, Mo's CDJ test, worktree cleanup.
