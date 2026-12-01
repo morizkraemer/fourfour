@@ -150,7 +150,7 @@ Hard-won from hardware testing. Full notes: `pioneer-usb-writer/reference-code/P
 
 - **Branching**: `master` is the trunk. Both devs work close to it, split by area — Rust lib vs `app/`/`prototyping/` UI. Short throwaway branches only; push daily. Never push `master` without the owner's say-so.
 - **UI work**: follow the specs in `docs/ui/` and `prototyping/` rather than inventing new layouts. Use the `ui-prototyping` skill for prototyping changes.
-- **Review with Merlin**: use the global `lab-review` skill (lab Inbox cards, the canvas, `hub:notes` + `viewport comments` every turn). FourFour facts: lab dir `lab/` (labkit.config.json, hub dir `lab/data`), review https://dev.tail87069a.ts.net:4220/lab.html, mockups canvas :5230 (`cd prototyping && npm run mockups`), prototyping canvas :5180, headless capture with `npm run hub:shot` in `lab/`. Merlin reviews mostly on the Mac desktop, on the phone when mobile layouts matter.
+- **Review with Merlin**: use the global `lab-review` skill (lab Inbox cards, the canvas, `hub:notes` + `viewport comments` every turn). FourFour facts: lab dir `lab/` (labkit.config.json, hub dir `lab/data`), review https://dev.tail87069a.ts.net:4220/lab.html, mockups canvas :5230 (`cd prototyping && npm run mockups`), prototyping canvas :5180, headless capture with `npm run hub:shot` in `lab/`. Merlin reviews on Omarchy (Linux) or the phone; the Mac is online only in batched Mac sessions (2026-12-02), so Mac-only checks wait for those.
 - **Conventional commits** (`feat:`, `fix:`, `docs:`, …), atomic, one concern each.
 
 ## Documentation Map
@@ -166,7 +166,7 @@ Hard-won from hardware testing. Full notes: `pioneer-usb-writer/reference-code/P
 
 ## Unattended
 
-platform: box (Rust + Svelte build on dev); audio, Tauri window, USB export and CDJ checks are `mac`
+platform: box (Rust + Svelte build on dev); audio, Tauri window, USB export and CDJ checks are `mac` (Mac usually offline: headless jobs wait in mac-queue, hands-on items go to ~/dev/pm/mac-needs.md)
 validation: `cargo build --workspace && cargo test --workspace && (cd app && npm ci && npm run check && npm run build)`
 may land: Rust backend, tests, type fixes, docs, scripts
 must ask: user-visible (UI, copy, UX, visuals), USB format output, library DB schema, roadmap/scope

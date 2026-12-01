@@ -14,7 +14,7 @@ USB sync: only chosen playlists go on a stick; plug in = sync; ask only on remov
 Public macOS beta: a .dmg that scans a folder, analyzes it in Rust and exports a USB that plays on a CDJ-3000. Done when: the stick flow is reviewed (Q68), writer v2 passes the byte diff and Mo's CDJ-3000 check (Q63), the bundle id is neutral (24), and the app is signed.
 
 ## Rulebook
-AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB writes on dev; those are `[mac]`. Workers: API credit runs with per-run --budget; shared cap per month across projects. Master push only with Merlin's OK per push.
+AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB writes on dev; those are `[mac]`. The Mac is usually offline (Omarchy is daily); Mac work is batched into Mac sessions. Workers: API credit runs with per-run --budget; shared cap per month across projects. Master push only with Merlin's OK per push.
 
 ## Branches and builds
 - master 15001c9 (pushed 2026-11-26): + CI cleanup (all 5 jobs green), palette/table leak fix. 14 docs commits unpushed.
@@ -44,9 +44,13 @@ AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB 
 52. Real-app Mac soak (r140) needs the Mac ~1 h on power. rec: one evening - branch: r140-mac-soak 9d53fae
 5. Old stash@{0} (waveform tweaks, prototyping only). rec: drop or branch - branch: none
 
-### Needs Merlin at the Mac
-- Ears: bar-1 (16), r123 audio (50), playback ear check (docs/architecture/audio-engine-2026-10.md).
-- Manual tests of build 2148 done 2026-11-23; feedback went into Q68.
+### Needs Merlin at the Mac (batched Mac sessions, listed in ~/dev/pm/mac-needs.md)
+Mac (mpb) is online only when Merlin boots macOS (2026-12-02); headless Mac jobs wait in mac-queue. Checklist for the next Mac session, in order:
+1. Start the r140 soak first on power (~1 h, runs alongside) (52).
+2. Build 2303: plug a stick in, run setup dialog, sync, eject; one won't-fit stick. Pass = no surprise, then OK merge (1).
+3. FF-GOLDEN: Rekordbox export of 5 tracks on INTENSO, exports A, A2, B, copy off between each (2).
+4. Ears: bar-1 regressions (16), r123 playback (50), playback ear check (docs/architecture/audio-engine-2026-10.md).
+5. Beta docs: clear the 20 "(to confirm)" marks (39).
 
 ## Queue
 ### Genre [paused 2026-11-25 per Merlin] - r2: data is the limit; branches genre-r2-data, genre-r2-beatfeat kept

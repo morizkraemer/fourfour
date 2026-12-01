@@ -961,3 +961,4 @@
 2026-11-29 04:10 orchestrator rules sweep: AGENTS.md ## Unattended 3 stale lines fixed (autonomy draft note, sync UI targets + ask) on Merlin's direct OK in thread; rest already matched skill
 2026-12-01 14:40 orchestrator handoff: thread moves to Omarchy Desktop; no workers running; handoff at ~/dev/pm/handoff/fourfour.md
 2026-12-01 23:45 orchestrator resumed: new Omarchy thread took over from handoff; no workers; stick-final 04fe27a merges clean into master (merge-tree); lab/data card edits left uncommitted (public repo, media unchecked)
+2026-12-01 23:52 orchestrator decided: Mac setup per PM (Merlin 2 Dec): Mac batched sessions; 5 hands-on items to mac-needs.md; STATE checklist + AGENTS wording updated
