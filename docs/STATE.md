@@ -1,6 +1,6 @@
 # fourfour - state
 
-_Updated: 2026-11-29 by orchestrator (weekly recon) on `dev`. Live state only, max ~80 lines. History → docs/journal.md, facts → memory._
+_Updated: 2026-12-01 by orchestrator (Omarchy handoff) on `dev`. Live state only, max ~80 lines. History → docs/journal.md, facts → memory._
 _Archived detail: docs/state-archive-2026-10-28.md_
 
 ## Direction

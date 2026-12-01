@@ -959,3 +959,4 @@
 2026-11-28 05:12 orchestrator installed build 2303 (stick-final 04fe27a) in /Applications on Merlin's go; self-check ok; previous kept as fourfour.app.prev
 2026-11-29 01:32 orchestrator recon: weekly recon per PM; STATE refreshed (stick-final + build 2303, CI item 15 closed, Q8 landed, worktree count); AGENTS/CLAUDE match the skill; skill text says month cap $480 vs $450 in AGENTS/memory; run limit <=3 workers ends 2026-11-30
 2026-11-29 04:10 orchestrator rules sweep: AGENTS.md ## Unattended 3 stale lines fixed (autonomy draft note, sync UI targets + ask) on Merlin's direct OK in thread; rest already matched skill
+2026-12-01 14:40 orchestrator handoff: thread moves to Omarchy Desktop; no workers running; handoff at ~/dev/pm/handoff/fourfour.md
