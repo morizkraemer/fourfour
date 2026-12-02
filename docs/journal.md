@@ -969,3 +969,4 @@
 2026-12-02 02:12 orchestrator Q86 linux-titlebar [c29b983] reviewed, ff into linux-arm64 + pushed; arm64 CI rebuild for Omarchy install
 2026-12-02 02:23 orchestrator installed linux-arm64 c29b983 (build 2306, Linux title bar) on Omarchy ~/.local/opt/fourfour; self-check ok
 2026-12-02 02:55 orchestrator decided: Merlin OK on Linux title bar (build 2306 on Omarchy): 'Looks good'
+2026-12-02 02:59 orchestrator decided: stick test waits for a USB stick (Merlin has none now); can run on Omarchy 2306 or Mac 2303; removed from mac-needs

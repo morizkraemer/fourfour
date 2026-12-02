@@ -25,7 +25,7 @@ AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB 
 
 ## Waiting on Merlin
 0. Linux: land linux-arm64 (stick-final + arm64 CI + title bar) with stick-final; arm64 job trigger moves from branch push to master/dispatch on landing - rec: merge both together - branch: linux-arm64 c29b983
-1. Stick UI final: try build 2303, then merge stick-final into master (needs OK) and push (needs OK). Note: a won't-fit stick shows the warning but no "Sync now" in layout 2 - rec: OK for now - branch: stick-final 04fe27a
+1. Stick UI final: needs a USB stick (none with Merlin 2026-12-02); try on Omarchy (build 2306) or Mac (2303), then merge stick-final into master (needs OK) and push (needs OK). Note: a won't-fit stick shows the warning but no "Sync now" in layout 2 - rec: OK for now - branch: stick-final 04fe27a
 2. FF-GOLDEN: small Rekordbox export on INTENSO (5 tracks; exports A, A2, B, copied off between each). Gates the writer v2 byte diff - branch: writer-v2 (in master)
 3. Mo's CDJ-3000 test of writer v2: steps still to write. rec: I write them, you OK filing them as an issue - branch: master
 4. Security review (public repo, report ~/dev/pm/reviews/2026-11-23-security-fourfour.md; no fixes run, ranked):
@@ -49,7 +49,7 @@ AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB 
 ### Needs Merlin at the Mac (batched Mac sessions, listed in ~/dev/pm/mac-needs.md)
 Mac (mpb) is online only when Merlin boots macOS (2026-12-02); headless Mac jobs wait in mac-queue. Checklist for the next Mac session, in order:
 1. Start the r140 soak first on power (~1 h, runs alongside) (52).
-2. Build 2303: plug a stick in, run setup dialog, sync, eject; one won't-fit stick. Pass = no surprise, then OK merge (1).
+2. If no stick test on Omarchy yet: build 2303, plug a stick in, setup dialog, sync, eject; one won't-fit stick. Pass = OK merge (1).
 3. FF-GOLDEN: Rekordbox export of 5 tracks on INTENSO, exports A, A2, B, copy off between each (2).
 4. Ears: bar-1 regressions (16), r123 playback (50), playback ear check (docs/architecture/audio-engine-2026-10.md).
 5. Beta docs: clear the 20 "(to confirm)" marks (39).
