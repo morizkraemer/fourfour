@@ -968,3 +968,4 @@
 2026-12-02 02:12 orch-worker Q86 cost: $1.0234 (sonnet) — RESULT: Linux now has no native title bar; the app's top band is the title bar. Everything passes, but nothing ran in a real Tauri window on Linux. **Changes**  [branch linux-titlebar]
 2026-12-02 02:12 orchestrator Q86 linux-titlebar [c29b983] reviewed, ff into linux-arm64 + pushed; arm64 CI rebuild for Omarchy install
 2026-12-02 02:23 orchestrator installed linux-arm64 c29b983 (build 2306, Linux title bar) on Omarchy ~/.local/opt/fourfour; self-check ok
+2026-12-02 02:55 orchestrator decided: Merlin OK on Linux title bar (build 2306 on Omarchy): 'Looks good'

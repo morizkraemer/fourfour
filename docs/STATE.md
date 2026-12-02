@@ -20,10 +20,11 @@ AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB 
 - master 15001c9 (pushed 2026-11-26): + CI cleanup (all 5 jobs green), palette/table leak fix. 14 docs commits unpushed.
 - stick-final 04fe27a (unlanded): stick split layout + plug-in auto-sync with asks + setup dialog h. Dev green (vitest 1201, smoke 226); Mac cargo test 946/0; check-dmg ok.
 - Mac: build 2303 (stick-final) in /Applications 2026-11-28 on Merlin's go (2242 kept as fourfour.app.prev), bundle id app.ffdj.library. Blog post published 2026-11-22.
-- linux-arm64 c29b983 (pushed, off stick-final): arm64 Linux deb CI job (ubuntu-24.04-arm) + Linux title bar in the app top band (Q86). Build 2306 installed on Omarchy (~/.local/opt/fourfour, launcher 'fourfour') 2026-12-02; no real-window test yet.
+- linux-arm64 c29b983 (pushed, off stick-final): arm64 Linux deb CI job (ubuntu-24.04-arm) + Linux title bar in the app top band (Q86). Build 2306 installed on Omarchy (~/.local/opt/fourfour, launcher 'fourfour') 2026-12-02; title bar OK'd by Merlin 2026-12-02.
 - Analysis branches (not merged, all off): phrase-r2 4cc1ab9, truth-eval 19f31bf, genre-r1 60cd1f9, h2h-rekordbox d591713, mac-2025-run 2171b43.
 
 ## Waiting on Merlin
+0. Linux: land linux-arm64 (stick-final + arm64 CI + title bar) with stick-final; arm64 job trigger moves from branch push to master/dispatch on landing - rec: merge both together - branch: linux-arm64 c29b983
 1. Stick UI final: try build 2303, then merge stick-final into master (needs OK) and push (needs OK). Note: a won't-fit stick shows the warning but no "Sync now" in layout 2 - rec: OK for now - branch: stick-final 04fe27a
 2. FF-GOLDEN: small Rekordbox export on INTENSO (5 tracks; exports A, A2, B, copied off between each). Gates the writer v2 byte diff - branch: writer-v2 (in master)
 3. Mo's CDJ-3000 test of writer v2: steps still to write. rec: I write them, you OK filing them as an issue - branch: master
