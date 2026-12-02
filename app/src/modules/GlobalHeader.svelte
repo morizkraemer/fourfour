@@ -17,6 +17,8 @@
   import { focusRegionEntry } from '../shortcuts/focus-regions.ts';
   import { searchModeForColumn } from '../lib/searchLayout.ts';
   import SearchIconButton from './SearchIconButton.svelte';
+  import WindowControls from './WindowControls.svelte';
+  import { usesLinuxTitlebar } from '../services/window-chrome.ts';
   import LazyMount from '../lib/LazyMount.svelte';
   import { libraryActivityMenu } from '../lib/lazy-views.ts';
   import { topbarStick } from '../lib/stickStatus.ts';
@@ -25,6 +27,7 @@
   import { libraryActivity } from '../lib/libraryActivity.ts';
   import { importActivity } from '../stores/import-activity.svelte.ts';
 
+  const linuxChrome = usesLinuxTitlebar();
   let filterInputEl = $state(null);
   let statusMenu = $state({ open: false, x: 0, y: 0 });
   let problems = $derived(problemLabel(fileStatus));
@@ -141,7 +144,7 @@
   }
 </script>
 
-<div class="ff-gheader ff-titlebar-band ff-titlebar-band--ruled" class:ff-gheader--icon={ui.searchMode === 'icon'} data-tauri-drag-region bind:this={headerEl}>
+<div class="ff-gheader ff-titlebar-band ff-titlebar-band--ruled" class:ff-gheader--icon={ui.searchMode === 'icon'} class:ff-gheader--linux={linuxChrome} data-tauri-drag-region bind:this={headerEl}>
   <div class="ff-gheader__ctx" data-tauri-drag-region>
     <b class="ff-gheader__title">{contextLabel}</b>
     <span class="ff-gheader__count">{(showingProblems ? fileStatus.missing + fileStatus.error : activeTracks.length).toLocaleString()}</span>
@@ -204,6 +207,9 @@
   {#if ui.searchMode === 'icon'}
     <SearchIconButton />
   {/if}
+  {#if linuxChrome}
+    <WindowControls />
+  {/if}
 </div>
 
 <LazyMount
@@ -224,7 +230,8 @@
     overflow: hidden;
     background: var(--ff-bg);
   }
-  .ff-gheader--icon {
+  .ff-gheader--icon,
+  .ff-gheader--linux {
     padding-right: var(--ff-space-4);
   }
   .ff-gheader__ctx {

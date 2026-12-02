@@ -1,6 +1,11 @@
 import { listen } from '@tauri-apps/api/event';
 import { currentWebviewWindow } from './webview-window.ts';
 import { getIsTauri } from './tauri.svelte.ts';
+import { isPlatformLinux } from '../shortcuts/keybinding.ts';
+
+export function usesLinuxTitlebar(): boolean {
+  return getIsTauri() && isPlatformLinux();
+}
 
 /** macOS re-applies trafficLightPosition from tauri.conf after resize (incl. title-reset bug). */
 async function nudgeTrafficLightPosition(): Promise<void> {

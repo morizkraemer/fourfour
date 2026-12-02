@@ -1,0 +1,17 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "",
+        "width": 1400,
+        "height": 700,
+        "decorations": false,
+        "backgroundColor": "#0a0a0a",
+        "visible": true,
+        "focus": true,
+        "center": true
+      }
+    ]
+  }
+}
