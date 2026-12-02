@@ -20,6 +20,7 @@ AGENTS.md ## Unattended (autonomy tight). No Tauri windows, audio output or USB 
 - master 15001c9 (pushed 2026-11-26): + CI cleanup (all 5 jobs green), palette/table leak fix. 14 docs commits unpushed.
 - stick-final 04fe27a (unlanded): stick split layout + plug-in auto-sync with asks + setup dialog h. Dev green (vitest 1201, smoke 226); Mac cargo test 946/0; check-dmg ok.
 - Mac: build 2303 (stick-final) in /Applications 2026-11-28 on Merlin's go (2242 kept as fourfour.app.prev), bundle id app.ffdj.library. Blog post published 2026-11-22.
+- linux-arm64 c29b983 (pushed, off stick-final): arm64 Linux deb CI job (ubuntu-24.04-arm) + Linux title bar in the app top band (Q86). Build 2306 installed on Omarchy (~/.local/opt/fourfour, launcher 'fourfour') 2026-12-02; no real-window test yet.
 - Analysis branches (not merged, all off): phrase-r2 4cc1ab9, truth-eval 19f31bf, genre-r1 60cd1f9, h2h-rekordbox d591713, mac-2025-run 2171b43.
 
 ## Waiting on Merlin

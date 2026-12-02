@@ -962,3 +962,9 @@
 2026-12-01 14:40 orchestrator handoff: thread moves to Omarchy Desktop; no workers running; handoff at ~/dev/pm/handoff/fourfour.md
 2026-12-01 23:45 orchestrator resumed: new Omarchy thread took over from handoff; no workers; stick-final 04fe27a merges clean into master (merge-tree); lab/data card edits left uncommitted (public repo, media unchecked)
 2026-12-01 23:52 orchestrator decided: Mac setup per PM (Merlin 2 Dec): Mac batched sessions; 5 hands-on items to mac-needs.md; STATE checklist + AGENTS wording updated
+2026-12-02 01:12 orchestrator canvases :5180 + :5230 restarted for viewport 1eef619 (image paste in comments), per labkit
+2026-12-02 01:30 orchestrator Linux build: Omarchy laptop is arm64 (Asahi, 16K pages); branch linux-arm64 adds ubuntu-24.04-arm deb job; run 46785154956 green, installed in ~/.local/opt/fourfour on Omarchy, self-check ok (shows build 1: shallow checkout; fetch-depth 0 rebuild running)
+2026-12-02 01:38 orchestrator Q86 spawn: Linux title bar into app top band like Mac (Merlin), base linux-arm64; sonnet medium, $5 cap
+2026-12-02 02:12 orch-worker Q86 cost: $1.0234 (sonnet) — RESULT: Linux now has no native title bar; the app's top band is the title bar. Everything passes, but nothing ran in a real Tauri window on Linux. **Changes**  [branch linux-titlebar]
+2026-12-02 02:12 orchestrator Q86 linux-titlebar [c29b983] reviewed, ff into linux-arm64 + pushed; arm64 CI rebuild for Omarchy install
+2026-12-02 02:23 orchestrator installed linux-arm64 c29b983 (build 2306, Linux title bar) on Omarchy ~/.local/opt/fourfour; self-check ok
