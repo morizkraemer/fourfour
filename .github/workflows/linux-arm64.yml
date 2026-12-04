@@ -2,7 +2,7 @@ name: linux-arm64
 
 on:
   push:
-    branches: [linux-arm64]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
