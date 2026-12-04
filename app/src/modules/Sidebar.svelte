@@ -5,6 +5,7 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { SidebarSection, SidebarRow, ContextMenu, Dialog, Button, ResizeHandle } from '$ds';
   import { getIsTauri } from '../services/tauri.svelte.ts';
+  import { usesLinuxTitlebar } from '../services/window-chrome.ts';
   import {
     buildSourceContextMenuItems,
     buildSidebarSectionMenuItems,
@@ -46,6 +47,7 @@
   import { resetActiveRowIfDeleted } from '../stores/sidebar-delete.ts';
   import SearchIconButton from './SearchIconButton.svelte';
 
+  const linuxChrome = usesLinuxTitlebar();
   let intervalId;
   let renamingPlaylistId = $state(null);
   let renameDraft = $state('');
@@ -426,6 +428,7 @@
   <div
     class="ff-sidebar__chrome ff-titlebar-band"
     data-tauri-drag-region
+    class:ff-sidebar__chrome--linux={linuxChrome}
     aria-hidden={getIsTauri()}
   >
     {#if !getIsTauri()}
@@ -483,8 +486,12 @@
       onHeaderContextMenu={(e) => openSectionMenu(e, 'library')}
     >
       {#each sidebarData.library.rows as row}
+        {@const takesStickTracks = row.label === 'All Tracks'}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
+          class:ff-sidebar__drop-wrap={takesStickTracks}
+          class:drag-over={takesStickTracks && dnd.kind === 'tracks' && dnd.dropLibrary && library.volumes.includes(dnd.dragOriginSourceId ?? '')}
+          data-drop-library={takesStickTracks ? '' : undefined}
           oncontextmenu={(e) => openSourceMenu(e, row.label, row.label)}
         >
           <SidebarRow
@@ -642,6 +649,9 @@
     padding-left: var(--ff-traffic-light-x);
     padding-right: var(--ff-space-6);
     background: var(--ff-bg);
+  }
+  .ff-sidebar__chrome--linux {
+    padding-left: var(--ff-space-6);
   }
   .ff-sidebar__search {
     position: absolute;

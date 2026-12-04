@@ -20,7 +20,7 @@ const problem = (page: Page) => page.locator('[data-stick-problem]');
 const trackRows = (page: Page) => view(page).locator('[data-stick-track]');
 const trackTitles = (page: Page) => trackRows(page).locator('.ff-stickview__t').allTextContents();
 const strip = (page: Page) => page.locator('[data-put-strip]');
-const listRow = (page: Page, name: string) => view(page).locator('.ff-stickview__row').filter({ hasText: name });
+const listRow = (page: Page, name: string) => view(page).locator('[data-stick-row="playlist"]').filter({ hasText: name });
 
 async function withSticks(page: Page, width = 1440, height = 900) {
   await page.setViewportSize({ width, height });
@@ -28,7 +28,7 @@ async function withSticks(page: Page, width = 1440, height = 900) {
     localStorage.setItem(key, '1');
     localStorage.setItem('fourfour.organize.expanded', 'false');
   }, SMOKE_STICKS_KEY);
-  await page.reload();
+  await page.goto('/');
   await page.locator('[data-track-row]').first().waitFor();
   await expect(stickRow(page, SANDISK)).toBeVisible();
 }
@@ -53,23 +53,18 @@ async function shot(page: Page, name: string, target?: Locator) {
   await (target ?? page).screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
-test('stick on the left: info in the inspector, playlists with Synced mark, stick-only group', async ({ smoke: { page } }) => {
+test('stick page: summary beside the list, stick-only playlists listed, no put strip', async ({ smoke: { page } }) => {
   await withSticks(page);
   await openStick(page, SANDISK);
   await expect(page.locator('[data-stick-header]')).toHaveCount(0);
-  await expect(inspector(page)).toHaveCount(1);
-  await expect(inspector(page)).toContainText('SanDisk 32GB');
-  await expect(inspector(page).locator('[data-fig="free"]')).toContainText('22.2 GB');
-  await expect(inspector(page).locator('[data-stick-capacity]')).toContainText('7.6 GB used of 29.8 GB');
-  await expect(inspector(page).locator('[data-stick-status]')).toHaveAttribute('data-stick-status', 'pending');
-  await expect(inspector(page).locator('[data-stick-detail]')).toHaveText('2 to remove. Written on the next sync.');
-  await expect(listRow(page, 'Peak Time').locator('[data-synced-mark]')).toBeVisible();
-  await expect(page.locator('[data-only-on-stick]')).toBeVisible();
+  await expect(inspector(page)).toHaveCount(0);
+  await expect(view(page).locator('[data-stick-capacity]')).toContainText('22.2 GB free of 29.8 GB');
+  await expect(view(page).locator('[data-stick-panel-status]').first()).toHaveAttribute('data-stick-panel-status', 'pending');
+  await expect(view(page).locator('.ff-sticksum__detail')).toHaveText('2 to remove');
+  await expect(listRow(page, 'Peak Time')).toBeVisible();
   await expect(view(page).locator('[data-stick-row="foreign"]')).toHaveCount(2);
   await expect(strip(page)).toHaveCount(0);
-  await shot(page, '01-stick-left-full');
-  await page.setViewportSize({ width: 390 * 2, height: 844 });
-  await shot(page, '01b-stick-left-half-width');
+  await shot(page, '01-stick-page');
 });
 
 test('panel closed: a playlist goes on the stick through the Put on stick strip', async ({ smoke }) => {
@@ -81,7 +76,7 @@ test('panel closed: a playlist goes on the stick through the Put on stick strip'
     await shot(page, '02-put-strip-hover');
   });
   expect(await smoke.invokes('stick_add_playlists')).toEqual([{ path: SANDISK, playlistIds: [2] }]);
-  await expect(listRow(page, 'Warmup').locator('[data-synced-mark]')).toBeVisible();
+  await expect(listRow(page, 'Warmup')).toBeVisible();
   await expect(strip(page)).toHaveCount(0);
 });
 
@@ -89,7 +84,7 @@ test('panel closed: dropping on the stick view itself does nothing', async ({ sm
   const { page } = smoke;
   await withSticks(page);
   await openStick(page, SANDISK);
-  await drag(page, sidebarPlaylist(page, 'Warmup'), () => view(page).locator('[data-only-on-stick]'), async () => {
+  await drag(page, sidebarPlaylist(page, 'Warmup'), () => view(page).locator('[data-stick-row="foreign"]').first(), async () => {
     await expect(strip(page)).toBeVisible();
     await expect(strip(page)).toHaveText('Put on SanDisk 32GB');
   });
@@ -107,43 +102,20 @@ test('copy a playlist to another stick: Keep updated stays on', async ({ smoke }
   expect(await smoke.invokes('stick_add_playlists')).toEqual([{ path: BACKUP, playlistIds: [1] }]);
   expect(await smoke.invokes('stick_set_keep_updated')).toEqual([]);
   await openStick(page, BACKUP);
-  await expect(listRow(page, 'Peak Time').locator('[data-synced-mark]')).toBeVisible();
-  await expect(listRow(page, 'Peak Time')).toContainText('follows your library');
+  await expect(listRow(page, 'Peak Time')).toBeVisible();
+  await expect(listRow(page, 'Peak Time')).not.toContainText('paused');
 });
 
-test('stick playlist: Keep updated switch, off shows the date', async ({ smoke }) => {
-  const { page } = smoke;
-  await withSticks(page);
-  await openStick(page, SANDISK);
-  await listRow(page, 'Peak Time').click();
-  const head = page.locator('[data-stick-playlist-header]');
-  await expect(head).toContainText('SanDisk 32GB');
-  await expect(head).toContainText('Peak Time');
-  const toggle = head.getByRole('switch', { name: 'Keep updated' });
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
-  await expect(head.locator('[data-keep-note]')).toHaveText('synced 2 min ago');
-  await shot(page, '04-stick-playlist-keep-updated-on');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  await expect(head.locator('[data-keep-note]')).toContainText('as of');
-  expect(await smoke.invokes('stick_set_keep_updated')).toEqual([{ path: SANDISK, playlistId: 1, keepUpdated: false }]);
-  await shot(page, '05-stick-playlist-keep-updated-off');
-  await head.getByRole('button', { name: 'SanDisk 32GB' }).click();
-  await expect(listRow(page, 'Peak Time').locator('[data-synced-mark]')).toHaveCount(0);
-  await expect(listRow(page, 'Peak Time')).toContainText('as of');
-});
-
-test('engine without Keep updated: plain text instead of a switch that cannot move', async ({ smoke }) => {
+test('engine without Keep updated: tracks cannot be removed from the playlist', async ({ smoke }) => {
   const { page } = smoke;
   await page.evaluate(() => localStorage.setItem('smoke.sticks.oldEngine', '1'));
   await withSticks(page);
   await openStick(page, SANDISK);
   await listRow(page, 'Peak Time').click();
-  const head = page.locator('[data-stick-playlist-header]');
-  await expect(head.getByRole('switch')).toHaveCount(0);
-  await expect(head.locator('[data-keep-updated-fixed]')).toHaveText('Follows your library');
+  await expect(page.locator('[data-stick-playlist-header]')).toBeVisible();
+  await expect(page.locator('[data-resume-updates]')).toHaveCount(0);
   await trackRows(page).first().click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Remove from this playlist on the stick' })).toBeDisabled();
+  await expect(page.getByRole('menuitem', { name: 'Remove from playlist' })).toBeDisabled();
 });
 
 test('status dots: none when in sync, amber when changes wait, red when it will not fit', async ({ smoke: { page } }) => {
@@ -164,13 +136,15 @@ test('top bar pill shows only a stick that needs attention and opens its inspect
   await withSticks(page);
   const chip = page.locator('[data-stick-chip]');
   await expect(chip).toHaveAttribute('data-stick-chip', 'wont-fit');
-  await expect(chip).toContainText('PANORAMA 8GB Too much');
+  await expect(chip).toContainText('PANORAMA 8GB');
+  await expect(chip).not.toContainText('Too much');
+  await expect(chip).toHaveAttribute('title', /Too much/);
   await chip.click();
   await expect(problem(page)).toHaveAttribute('data-stick-problem', 'wont-fit');
   await page.getByRole('button', { name: 'Show stick' }).click();
   await expect(problem(page)).toHaveCount(0);
-  await expect(inspector(page)).toHaveAttribute('data-stick-inspector', PANORAMA);
-  await inspector(page).locator('[data-stick-problem-open]').click();
+  await expect(view(page)).toHaveAttribute('data-stick-view', PANORAMA);
+  await view(page).locator('[data-stick-problem-open]').click();
   await expect(problem(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Show stick' })).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -178,11 +152,13 @@ test('top bar pill shows only a stick that needs attention and opens its inspect
   await smoke.answerDialogs(true);
   await page.getByRole('menuitem', { name: 'Eject' }).click();
   await expect(chip).toHaveAttribute('data-stick-chip', 'pending');
-  await expect(chip).toContainText('SanDisk 32GB 2 changes waiting');
+  await expect(chip).toContainText('SanDisk 32GB');
+  await expect(chip).not.toContainText('waiting');
+  await expect(chip).toHaveAttribute('title', /2 changes waiting/);
   await openStick(page, SANDISK);
-  await inspector(page).getByRole('button', { name: 'Sync now' }).click();
+  await view(page).getByRole('button', { name: 'Sync now' }).click();
   await page.getByRole('button', { name: 'Sync', exact: true }).last().click();
-  await expect(inspector(page).locator('[data-stick-status]')).toHaveAttribute('data-stick-status', 'idle');
+  await expect(view(page).locator('[data-stick-panel-status]').first()).toHaveAttribute('data-stick-panel-status', 'idle');
   await expect(chip).toHaveCount(0);
 });
 
@@ -210,9 +186,9 @@ test('a failed sync shows the warning with the error and a retry', async ({ smok
   await openStick(page, BACKUP);
   await drag(page, sidebarPlaylist(page, 'Warmup'), () => strip(page));
   await page.evaluate(() => ((window as unknown as { __smokeFailSync: string | null }).__smokeFailSync = 'Cannot open /Volumes/BACKUP 32GB: gone'));
-  await inspector(page).getByRole('button', { name: 'Sync now' }).click();
+  await view(page).getByRole('button', { name: 'Sync now' }).click();
   await expect(stickStatus(page, BACKUP)).toHaveAttribute('data-stick-status', 'error');
-  await inspector(page).locator('[data-stick-problem-open]').click();
+  await view(page).locator('[data-stick-problem-open]').click();
   await expect(problem(page)).toHaveAttribute('data-stick-problem', 'error');
   await expect(page.locator('[data-stick-problem-title]')).toHaveText('Sync to BACKUP 32GB failed');
   await page.evaluate(() => ((window as unknown as { __smokeFailSync: string | null }).__smokeFailSync = null));
@@ -246,20 +222,20 @@ test('playlist on a stick: removing a track keeps the stick list apart from the 
   await listRow(page, 'Peak Time').click();
   expect(await trackTitles(page)).toEqual(['Smoke Track 01', 'Smoke Track 02', 'Smoke Track 03']);
   await trackRows(page).nth(1).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Remove from this playlist on the stick' }).click();
+  await page.getByRole('menuitem', { name: 'Remove from playlist' }).click();
   expect(await smoke.invokes('stick_set_playlist_tracks')).toEqual([{ path: SANDISK, playlistId: 1, trackIds: [1, 3] }]);
   expect(await trackTitles(page)).toEqual(['Smoke Track 01', 'Smoke Track 03']);
   await expect(page.locator('[data-stick-notice]')).toContainText('Your library did not change');
-  const toggle = page.locator('[data-stick-playlist-header]').getByRole('switch', { name: 'Keep updated' });
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  const resume = page.locator('[data-resume-updates]');
+  await expect(resume).toBeVisible();
   await expect(sidebarPlaylist(page, 'Peak Time').locator('.ff-sbrow__count')).toHaveText('3');
-  await inspector(page).getByRole('button', { name: 'Sync now' }).click();
+  await view(page).getByRole('button', { name: 'Sync now' }).click();
   await page.getByRole('button', { name: 'Sync', exact: true }).last().click();
   const [call] = await smoke.invokes('sync_usb_many');
   expect(call.targets[0].selection.kept).toEqual([{ playlist_id: 1, track_ids: [1, 3] }]);
   await expect(stickStatus(page, SANDISK)).toHaveAttribute('data-stick-status', 'idle');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await resume.click();
+  await expect(resume).toHaveCount(0);
   expect(await trackTitles(page)).toEqual(['Smoke Track 01', 'Smoke Track 02', 'Smoke Track 03']);
   await expect(stickStatus(page, SANDISK)).toHaveAttribute('data-stick-status', 'pending');
 });
@@ -287,27 +263,24 @@ test('sync asks when tracks come off the stick', async ({ smoke }) => {
   const { page } = smoke;
   await withSticks(page);
   await openStick(page, SANDISK);
-  await inspector(page).getByRole('button', { name: 'Sync now' }).click();
+  await view(page).getByRole('button', { name: 'Sync now' }).click();
   const plan = page.locator('[data-stick-plan]');
   await expect(plan.locator('[data-plan-remove]')).toContainText('2 tracks come off the stick');
   await expect(plan.locator('[data-plan-foreign]')).toContainText('2 tracks put there by other apps');
   await shot(page, '06-removal-ask');
   expect(await smoke.invokes('sync_usb_many')).toEqual([]);
   await page.getByRole('button', { name: 'Sync', exact: true }).last().click();
-  await expect(inspector(page).locator('[data-stick-status]')).toContainText('Safe to eject');
+  await expect(view(page).locator('[data-stick-panel-status]').first()).toContainText('Safe to eject');
   expect(await smoke.invokes('sync_usb_many')).toHaveLength(1);
 });
 
-test("sync stops when it won't fit", async ({ smoke }) => {
+test("a stick that won't fit offers no sync", async ({ smoke }) => {
   const { page } = smoke;
   await withSticks(page);
   await openStick(page, PANORAMA);
-  await expect(inspector(page).locator('[data-stick-problem-open]')).toContainText('Too much for this stick');
-  await inspector(page).getByRole('button', { name: 'Sync now' }).click();
-  await expect(page.locator('[data-plan-wontfit]')).toContainText('Nothing was written');
-  await expect(page.getByText("Won't fit on PANORAMA 8GB")).toBeVisible();
+  await expect(view(page).locator('[data-stick-problem-open]')).toContainText('Too much');
+  await expect(view(page).getByRole('button', { name: 'Sync now' })).toHaveCount(0);
   await shot(page, '07-wont-fit');
-  await page.getByRole('button', { name: 'OK' }).click();
   expect(await smoke.invokes('sync_usb_many')).toEqual([]);
 });
 
@@ -318,9 +291,10 @@ test('stick in the side panel: a plain list with no info header, drop label on t
   await stickRow(page, BACKUP).locator('.ff-sbrow__action').click();
   const board = page.locator('[data-stick-board]');
   await expect(board.locator('[data-stick-list]')).toBeVisible();
-  await expect(board.locator('[data-stick-row="all"]')).toContainText('All tracks');
-  await expect(board.getByRole('button', { name: /Sync|Eject/ })).toHaveCount(0);
-  await expect(board).not.toContainText('GB');
+  await expect(board.locator('[data-stick-row="all"]')).toContainText('Single tracks');
+  await expect(board.getByRole('button', { name: 'Sync now' })).toHaveCount(0);
+  await expect(board.locator('[data-stick-panel-status]')).toHaveText('In sync');
+  await expect(board.locator('[data-stick-capacity]')).toContainText('free of');
   await shot(page, '08-panel-stick-1280', page.locator('.ff-organize--expanded'));
   await drag(page, sidebarPlaylist(page, 'Peak Time'), () => board, async () => {
     await expect(board.locator('[data-drop-label]')).toHaveText('Put on BACKUP 32GB · Keep updated');
@@ -344,4 +318,89 @@ test('a track in the stick view plays from its file on the stick, or from the li
   await page.keyboard.press('Enter');
   await expect(page.locator('.ff-player-compact__meta-title')).toHaveText('Smoke Track 08');
   await expect.poll(async () => (await smoke.invokes('playback_play')).at(-1)?.path).toBe('/Music/smoke/Smoke Track 08.mp3');
+});
+
+test('stick tracks drag into a library playlist and into the library; stick-only tracks are copied in', async ({ smoke }) => {
+  const { page } = smoke;
+  await withSticks(page);
+  await openStick(page, SANDISK);
+  await listRow(page, 'Peak Time').click();
+  const first = trackRows(page).first();
+  const target = sidebarPlaylist(page, 'Warmup');
+  const countBefore = Number(await target.locator('.ff-sbrow__count').textContent());
+  await dragTo(page, first, target);
+  await expect(page.locator('[data-stick-notice]')).toContainText('Added 1 track to Warmup');
+  await expect(sidebarPlaylist(page, 'Warmup').locator('.ff-sbrow__count')).toHaveText(String(countBefore + 1));
+  await dragTo(page, first, page.locator('[data-drop-library]'));
+  await expect(page.locator('[data-stick-notice]')).toContainText('Already in your library');
+  expect(await smoke.invokes('import_stick_tracks')).toEqual([]);
+
+  await view(page).locator('[data-stick-row="foreign"]').filter({ hasText: 'RB Warmup Edits' }).click();
+  expect(await trackTitles(page)).toEqual(['Innerbloom (Edit)', 'Sun Rising Up', 'Drift']);
+  await trackRows(page).nth(0).click();
+  await trackRows(page).nth(2).click({ modifiers: ['Shift'] });
+  await dragTo(page, trackRows(page).nth(1), sidebarPlaylist(page, 'Peak Time'));
+  expect(await smoke.invokes('import_stick_tracks')).toEqual([
+    {
+      path: SANDISK,
+      usbPaths: ['/Contents/RUFUS DU SOL/Innerbloom (Edit).mp3', '/Contents/Bedouin/Sun Rising Up.mp3', '/Contents/Bicep/Drift.mp3'],
+      playlistId: 1,
+    },
+  ]);
+  await expect(page.locator('[data-stick-notice]')).toHaveText('2 tracks copied into your library · 1 already in your library · 3 added to Peak Time.');
+});
+
+async function dragTo(page: Page, from: Locator, to: Locator) {
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 + 4);
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await expect(to).toHaveClass(/drag-over/);
+  await page.mouse.up();
+}
+
+const menuItem = (page: Page, label: string) => page.locator('.ff-menu__item').filter({ hasText: label });
+
+test('stick page: flat list, pause and resume from the row menu, nothing leaves the stick', async ({ smoke }) => {
+  const { page } = smoke;
+  await withSticks(page);
+  await openStick(page, SANDISK);
+  const list = view(page).locator('[data-stick-list]');
+  await expect(list).toBeVisible();
+  await expect(view(page).locator('[data-keep-updated]')).toHaveCount(0);
+  await expect(inspector(page)).toHaveCount(0);
+  await expect(view(page).locator('[data-stick-summary]')).toHaveCount(2);
+  const row = list.locator('[data-stick-row="playlist"]').filter({ hasText: 'Peak Time' });
+  const total = await list.locator('[data-stick-row="playlist"]').count();
+  await row.click({ button: 'right' });
+  await menuItem(page, 'Pause updates').click();
+  await expect(row.locator('[data-row-note]')).toContainText('paused');
+  expect(await smoke.invokes('stick_set_keep_updated')).toEqual([{ path: SANDISK, playlistId: 1, keepUpdated: false }]);
+  await row.click({ button: 'right' });
+  await menuItem(page, 'Resume updates').click();
+  await expect(row.locator('[data-row-note]').filter({ hasText: 'paused' })).toHaveCount(0);
+  await expect(list.locator('[data-stick-row="playlist"]')).toHaveCount(total);
+  expect(await smoke.invokes('stick_remove_playlists')).toEqual([]);
+});
+
+test('stick in a narrow docked panel: summary shown, no sideways scroll, the row-end x works', async ({ smoke }) => {
+  const { page } = smoke;
+  await withSticks(page);
+  await page.evaluate(() => localStorage.setItem('fourfour.organize.width', '260'));
+  await page.goto('/');
+  await page.locator('[data-track-row]').first().waitFor();
+  await stickRow(page, SANDISK).hover();
+  await stickRow(page, SANDISK).locator('.ff-sbrow__action').click();
+  const panel = page.locator('.ff-organize--expanded');
+  const rows = panel.locator('[data-stick-row="playlist"]');
+  await expect(rows.first()).toBeVisible();
+  await expect(panel.locator('[data-stick-capacity]')).toBeVisible();
+  const before = await rows.count();
+  expect(await panel.locator('[data-stick-list]').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await rows.first().hover();
+  await rows.first().locator('.ff-stickview__x').click();
+  await expect(rows).toHaveCount(before - 1);
+  await page.keyboard.press('Shift+Tab');
 });

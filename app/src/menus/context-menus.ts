@@ -579,7 +579,7 @@ interface StickTrackMenuOptions {
 
 export function stickTrackRemoveLabel(scope: 'all' | 'playlist', count: number): string {
   const what = count === 1 ? '' : `${count} `;
-  return scope === 'all' ? `Remove ${what}from stick` : `Remove ${what}from this playlist on the stick`;
+  return scope === 'all' ? `Remove ${what}from stick` : `Remove ${what}from playlist`;
 }
 
 export function buildStickTrackMenuItems(opts: StickTrackMenuOptions): MenuItem[] {
@@ -601,13 +601,16 @@ interface StickPlaylistMenuOptions {
   onOpen: () => void;
   onShowInLibrary: () => void;
   onTakeOff: () => void;
+  move?: { label: string; onClick: () => void };
 }
 
 export function buildStickPlaylistMenuItems(opts: StickPlaylistMenuOptions): MenuItem[] {
   return [
     { label: 'Open', onClick: opts.onOpen },
     { label: 'Show in library', onClick: opts.onShowInLibrary },
+    ...(opts.move ? [{ isSeparator: true }, opts.move] : []),
     { isSeparator: true },
     { label: 'Take off this stick', variant: 'danger', onClick: opts.onTakeOff },
   ];
 }
+

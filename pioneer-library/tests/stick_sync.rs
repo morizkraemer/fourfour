@@ -47,6 +47,7 @@ fn target(volume: &Path, playlist_ids: &[i64], track_ids: &[i64]) -> SyncTarget 
             playlist_ids: playlist_ids.to_vec(),
             track_ids: track_ids.to_vec(),
             kept: Vec::new(),
+            excluded: Vec::new(),
         },
     }
 }
@@ -323,6 +324,7 @@ fn remembered_target(fx: &Fixture, usb: &Path, stick: &str) -> SyncTarget {
                 .into_iter()
                 .map(|k| KeptSelection { playlist_id: k.playlist_id, track_ids: k.track_ids })
                 .collect(),
+            excluded: Vec::new(),
         },
     }
 }
@@ -410,4 +412,35 @@ fn library_without_the_kept_table_gains_it_on_open() {
     assert!(contents.kept_as_is.is_empty());
     assert_eq!(library.keep_stick_playlist("stick-old", playlist, &[]).unwrap(), 1);
     assert_eq!(library.stick_contents("stick-old").unwrap().kept_as_is.len(), 1);
+}
+
+#[test]
+fn excluded_playlist_in_a_chosen_folder_stays_off_the_plan_unless_chosen_itself() {
+    let fx = fixture(8);
+    let folder = fx.library.create_folder("Sets", 0).unwrap();
+    let early = fx.library.create_playlist_in("Early", folder as u32).unwrap();
+    let late = fx.library.create_playlist_in("Late", folder as u32).unwrap();
+    fx.library.set_playlist_tracks(early, &fx.ids[..2]).unwrap();
+    fx.library.set_playlist_tracks(late, &fx.ids[4..6]).unwrap();
+    let usb = fake_stick(&fx, "STICK");
+    let with_excluded = |playlist_ids: Vec<i64>| SyncTarget {
+        volume: usb.clone(),
+        selection: SyncSelection::Playlists {
+            playlist_ids,
+            track_ids: Vec::new(),
+            kept: Vec::new(),
+            excluded: vec![late],
+        },
+    };
+    let added = |plan: &UsbSyncPlan| {
+        let mut ids: Vec<i64> = plan.add.iter().map(|t| t.track_id.unwrap()).collect();
+        ids.sort();
+        ids
+    };
+
+    let plan_folder = plan(&fx, with_excluded(vec![folder]), PLENTY);
+    assert_eq!(added(&plan_folder), vec![fx.ids[0], fx.ids[1]]);
+
+    let plan_explicit = plan(&fx, with_excluded(vec![folder, late]), PLENTY);
+    assert_eq!(added(&plan_explicit), vec![fx.ids[0], fx.ids[1], fx.ids[4], fx.ids[5]]);
 }

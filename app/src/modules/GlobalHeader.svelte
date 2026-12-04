@@ -12,11 +12,13 @@
   import StickDot from './StickDot.svelte';
   import { library, sidebarSourceLabel, tracksForSidebarSource, filterTracks } from '../stores/library.svelte.ts';
   import { ui, clearListFilter, setSearchText, openPalette } from '../stores/ui.svelte.ts';
-  import { statusOfStick, toggleStickProblem } from '../stores/stick-sync.svelte.ts';
+  import { statusOfStick, stickSync, toggleStickProblem } from '../stores/stick-sync.svelte.ts';
   import { showStickInfo } from '../shortcuts/navigation.ts';
   import { focusRegionEntry } from '../shortcuts/focus-regions.ts';
   import { searchModeForColumn } from '../lib/searchLayout.ts';
   import SearchIconButton from './SearchIconButton.svelte';
+  import WindowControls from './WindowControls.svelte';
+  import { usesLinuxTitlebar } from '../services/window-chrome.ts';
   import LazyMount from '../lib/LazyMount.svelte';
   import { libraryActivityMenu } from '../lib/lazy-views.ts';
   import { topbarStick } from '../lib/stickStatus.ts';
@@ -25,6 +27,7 @@
   import { libraryActivity } from '../lib/libraryActivity.ts';
   import { importActivity } from '../stores/import-activity.svelte.ts';
 
+  const linuxChrome = usesLinuxTitlebar();
   let filterInputEl = $state(null);
   let statusMenu = $state({ open: false, x: 0, y: 0 });
   let problems = $derived(problemLabel(fileStatus));
@@ -59,7 +62,7 @@
   let contextLabel = $derived(showingProblems ? 'Missing tracks' : sidebarSourceLabel(ui.activeSidebarRow));
   let searchCollapsed = $derived(ui.searchMode !== 'field');
   let analyzing = $derived(library.analyzing && library.analysisProgress.total > 0);
-  let stick = $derived(topbarStick(library.volumes.map((volume) => ({ volume, status: statusOfStick(volume) }))));
+  let stick = $derived(topbarStick(library.volumes.map((volume) => ({ volume, status: statusOfStick(volume) })), stickSync));
   let filterCountLabel = $derived(
     ui.listFilter.trim()
       ? `${filteredCount} / ${activeTracks.length}`
@@ -141,7 +144,7 @@
   }
 </script>
 
-<div class="ff-gheader ff-titlebar-band ff-titlebar-band--ruled" class:ff-gheader--icon={ui.searchMode === 'icon'} data-tauri-drag-region bind:this={headerEl}>
+<div class="ff-gheader ff-titlebar-band ff-titlebar-band--ruled" class:ff-gheader--icon={ui.searchMode === 'icon'} class:ff-gheader--linux={linuxChrome} data-tauri-drag-region bind:this={headerEl}>
   <div class="ff-gheader__ctx" data-tauri-drag-region>
     <b class="ff-gheader__title">{contextLabel}</b>
     <span class="ff-gheader__count">{(showingProblems ? fileStatus.missing + fileStatus.error : activeTracks.length).toLocaleString()}</span>
@@ -192,16 +195,20 @@
         type="button"
         class="ff-gheader__chip ff-gheader__chip--idle"
         data-stick-chip={stick.status.kind}
-        title={stick.status.tone === 'problem' ? 'See what is going on' : `Show ${stick.name}`}
+        title={stick.status.tone === 'problem' ? `${stick.status.label}. Click to see what is going on` : `${stick.status.label}. Click to show ${stick.name}`}
+        aria-label="{stick.name}: {stick.status.label}"
         onclick={(e) => (stick.status.tone === 'problem' ? toggleStickProblem(stick.volume, e.currentTarget) : void showStickInfo(stick.volume))}
       >
-        <StickDot tone={stick.status.tone} label={stick.status.label} />
-        {stick.name} <b>{stick.status.label}</b>{#if stick.others > 0}<span class="ff-gheader__chip-more">+{stick.others}</span>{/if}
+        <StickDot tone={stick.status.tone} label="" />
+        {stick.name}{#if stick.status.kind === 'syncing' && stick.progress}<b>{stick.progress}</b>{/if}{#if stick.others > 0}<span class="ff-gheader__chip-more">+{stick.others}</span>{/if}
       </button>
     {/if}
   </div>
   {#if ui.searchMode === 'icon'}
     <SearchIconButton />
+  {/if}
+  {#if linuxChrome}
+    <WindowControls />
   {/if}
 </div>
 
@@ -223,7 +230,8 @@
     overflow: hidden;
     background: var(--ff-bg);
   }
-  .ff-gheader--icon {
+  .ff-gheader--icon,
+  .ff-gheader--linux {
     padding-right: var(--ff-space-4);
   }
   .ff-gheader__ctx {

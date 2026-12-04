@@ -144,7 +144,8 @@ test("top-bar icon shares the title's vertical centre", async ({ smoke: { page }
   const iconBox = (await icon.boundingBox())!;
   const title = await box(page, '.ff-gheader__title');
   expect(Math.abs(centreY(iconBox) - centreY(title))).toBeLessThanOrEqual(1);
-  const right = page.viewportSize()!.width;
+  const controls = page.locator('.ff-gheader [data-window-controls]');
+  const right = (await controls.count()) ? (await controls.boundingBox())!.x : page.viewportSize()!.width;
   expect(right - (iconBox.x + iconBox.width)).toBeLessThanOrEqual(16);
 });
 

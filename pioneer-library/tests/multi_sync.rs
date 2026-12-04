@@ -317,6 +317,7 @@ fn playlist_selection_writes_only_chosen_tracks_and_playlists() {
                 playlist_ids: vec![warmup],
                 track_ids: vec![loose_track],
                 kept: Vec::new(),
+                excluded: Vec::new(),
             },
         },
         whole(&everything),

@@ -1,9 +1,12 @@
 <script>
-  import { ContextMenu, Icon, Switch } from '$ds';
+  import { ContextMenu, DragGhost, Icon } from '$ds';
+  import '$ds/components/checkbox.css';
   import { nativeListener } from '$ds/components/nativeListener.js';
-  import { library, libraryTrackById } from '../stores/library.svelte.ts';
+  import { addTracksToPlaylist, library, libraryTrackById, loadState } from '../stores/library.svelte.ts';
   import { ui } from '../stores/ui.svelte.ts';
-  import { dnd, endDrag, stickTargetAt, updatePointer } from '../stores/dnd.svelte.ts';
+  import { dnd, endDrag, startTrackDrag, stickTargetAt, updatePointer, updateTrackDropTarget } from '../stores/dnd.svelte.ts';
+  import { importStickTracks } from '../services/tauri.svelte.ts';
+  import { stickImportNotice } from '../lib/stickImport.ts';
   import { dropFlash, cardKey, dropPlaylistsOnStick, hoveredStickDropLabel } from '../stores/organize-drop.svelte.ts';
   import {
     stickName,
@@ -16,18 +19,21 @@
     keepUpdatedSupported,
     keptAsIsSince,
     setKeepUpdated,
+    stickNeedsSetup,
   } from '../stores/sticks.svelte.ts';
   import { playStickTrack } from '../stores/player.svelte.ts';
-  import { formatBytes } from '../stores/stick-sync.svelte.ts';
-  import { shortDate, syncAge } from '../lib/stickDrop.ts';
+  import { formatBytes, statusOfStick, stickPending } from '../stores/stick-sync.svelte.ts';
+  import { shortDate } from '../lib/stickDrop.ts';
   import { moveTracks, sameOrder, withoutTracks } from '../lib/stickEdits.ts';
   import { buildStickPlaylistMenuItems, buildStickTrackMenuItems } from '../menus/context-menus.ts';
+  import { playlistsWaiting } from '../lib/stickKeep.ts';
+  import StickSummary from './StickSummary.svelte';
   import { goToSource, jumpToTrack } from '../shortcuts/navigation.ts';
 
   let { volumePath, embedded = false } = $props();
 
   const DRAG_START_PX = 5;
-  const KEPT_NOTICE = 'This playlist now stays as it is on the stick. Your library did not change. Turn Keep updated on to follow it again.';
+  const KEPT_NOTICE = 'This playlist now stays as it is on the stick. Your library did not change. Choose Resume updates to follow it again.';
 
   let openRow = $state(null);
   let suppressClick = false;
@@ -59,8 +65,22 @@
     const names = new Set(library.playlists.map((p) => p.name));
     return library.activeVolume === volumePath ? library.usbPlaylists.filter((p) => !names.has(p.name)) : [];
   });
-  const lastSync = $derived(library.activeVolume === volumePath ? library.usbLastSync : null);
+  const status = $derived(statusOfStick(volumePath));
+  const needsSetup = $derived(stickNeedsSetup(volumePath));
   const canSwitch = $derived(keepUpdatedSupported(volumePath));
+  const rowsCanWait = $derived(status.kind !== 'idle' && status.kind !== 'ask' && status.kind !== 'setup');
+  const split = $derived(!embedded);
+  const activeRow = $derived(
+    openRow ?? (split ? (playlists[0] ? { kind: 'playlist', id: playlists[0].id } : { kind: 'all' }) : null)
+  );
+  const following = $derived(playlists.filter((p) => !keptAsIsSince(volumePath, p.id)));
+  const waiting = $derived(
+    playlistsWaiting(
+      following.map((p) => ({ id: p.id, trackIds: p.track_ids })),
+      stickPending.byPath[volumePath]?.addedTrackIds,
+      allIds
+    )
+  );
   const panelIsThisStick = $derived(
     ui.organize.expanded && ui.organize.target?.kind === 'usb' && ui.organize.target.id === volumePath
   );
@@ -83,27 +103,40 @@
     return bytes > 0 ? formatBytes(bytes) : '-';
   }
 
-  function rowNote(playlistId) {
-    const since = keptAsIsSince(volumePath, playlistId);
-    return since ? `as of ${shortDate(since)}` : 'follows your library';
+  function rowWaits(playlistId) {
+    return canSwitch && rowsCanWait && !keptAsIsSince(volumePath, playlistId) && waiting.has(playlistId);
+  }
+
+  function keep(playlistId, on) {
+    notice = '';
+    void setKeepUpdated(volumePath, playlistId, on);
   }
 
   const opened = $derived.by(() => {
-    if (!openRow) return null;
-    if (openRow.kind === 'all') {
+    if (!activeRow) return null;
+    if (activeRow.kind === 'all') {
       return { kind: 'all', name: 'All tracks', trackIds: allIds, count: allIds.length };
     }
-    if (openRow.kind === 'playlist') {
-      const playlist = playlists.find((p) => p.id === openRow.id);
+    if (activeRow.kind === 'playlist') {
+      const playlist = playlists.find((p) => p.id === activeRow.id);
       if (!playlist) return null;
       const trackIds = tracksOnStick(playlist);
       return { kind: 'playlist', id: playlist.id, name: playlist.name, trackIds, count: trackIds.length };
     }
-    const foreign = onlyOnStick.find((p) => p.id === openRow.id);
-    return foreign ? { kind: 'foreign', name: foreign.name, trackIds: [], count: foreign.track_count } : null;
+    const foreign = onlyOnStick.find((p) => p.id === activeRow.id);
+    return foreign ? { kind: 'foreign', id: foreign.id, name: foreign.name, trackIds: foreign.track_ids ?? [], count: foreign.track_count } : null;
   });
   const openedKeptSince = $derived(opened?.kind === 'playlist' ? keptAsIsSince(volumePath, opened.id) : null);
-  const openedTracks = $derived(opened ? opened.trackIds.map(libraryTrackById).filter(Boolean) : []);
+  const openedTracks = $derived.by(() => {
+    if (!opened) return [];
+    if (opened.kind !== 'foreign') return opened.trackIds.map(libraryTrackById).filter(Boolean);
+    const byId = new Map(library.usbTracks.map((t) => [t.id, t]));
+    return opened.trackIds
+      .map((id) => byId.get(id))
+      .filter(Boolean)
+      .map((t) => ({ id: -t.id, title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, usbPath: t.filePath }));
+  });
+  const dragOut = $derived(dnd.kind === 'tracks' && dnd.dragOriginSourceId === volumePath);
   const canReorder = $derived(opened?.kind === 'playlist' && canSwitch);
   const movingIds = $derived(reorder ? selected : null);
 
@@ -121,7 +154,7 @@
   }
 
   function onRowPointerDown(e, playlistId) {
-    if (e.button !== 0 || e.target.closest('button')) return;
+    if (e.button !== 0 || e.target.closest('button, label')) return;
     let moved = false;
     function onMove(ev) {
       if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 6) {
@@ -159,6 +192,11 @@
         onOpen: () => (openRow = { kind: 'playlist', id: playlist.id }),
         onShowInLibrary: () => void goToSource(playlist.name),
         onTakeOff: () => void removePlaylistFromStick(volumePath, playlist.id),
+        move: canSwitch
+          ? keptAsIsSince(volumePath, playlist.id)
+            ? { label: 'Resume updates', onClick: () => keep(playlist.id, true) }
+            : { label: 'Pause updates', onClick: () => keep(playlist.id, false) }
+          : undefined,
       }),
     };
   }
@@ -239,9 +277,34 @@
     return { index, top };
   }
 
+  function leftTheList(ev) {
+    const rect = tracksEl?.getBoundingClientRect();
+    return !rect || ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom;
+  }
+
+  async function dropOutside(playlistId, onLibrary) {
+    if (!opened || (playlistId === null && !onLibrary)) return;
+    const rows = openedTracks.filter((t) => selected.has(t.id));
+    if (rows.length === 0) return;
+    const playlist = playlistId === null ? null : library.playlists.find((p) => p.id === playlistId);
+    if (opened.kind === 'foreign') {
+      const report = await importStickTracks(volumePath, rows.map((t) => t.usbPath), playlist?.id ?? null);
+      if (report.imported > 0) await loadState();
+      notice = stickImportNotice(report, playlist?.name ?? null);
+      return;
+    }
+    if (!playlist) {
+      notice = rows.length === 1 ? 'Already in your library.' : 'All of these are already in your library.';
+      return;
+    }
+    const added = await addTracksToPlaylist(playlist.id, rows.map((t) => t.id));
+    notice = added > 0 ? `Added ${added === 1 ? '1 track' : `${added} tracks`} to ${playlist.name}.` : `Already in ${playlist.name}.`;
+  }
+
   function onTrackPointerDown(e, track) {
-    if (e.button !== 0 || !canReorder) return;
+    if (e.button !== 0 || !opened) return;
     let dragging = false;
+    let outside = false;
     function onMove(ev) {
       if (!dragging) {
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= DRAG_START_PX) return;
@@ -251,13 +314,32 @@
           anchorId = track.id;
         }
       }
-      reorder = { ...dropSlotAt(ev.clientY), x: ev.clientX, y: ev.clientY };
+      if (!outside && leftTheList(ev)) {
+        outside = true;
+        reorder = null;
+        const ids = selectedInOrder();
+        const label = ids.length === 1 ? `${track.artist} - ${track.title}` : `${ids.length} tracks`;
+        startTrackDrag(ids, label, null, volumePath, ev.clientX, ev.clientY);
+      }
+      if (outside) {
+        updatePointer(ev.clientX, ev.clientY);
+        updateTrackDropTarget(ev.clientX, ev.clientY);
+        return;
+      }
+      if (canReorder) reorder = { ...dropSlotAt(ev.clientY), x: ev.clientX, y: ev.clientY };
     }
     async function onUp() {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       if (!dragging) return;
       swallowNextClick();
+      if (outside) {
+        const playlistId = dnd.dropPlaylistId ?? dnd.dropCardPlaylistId;
+        const onLibrary = dnd.dropLibrary;
+        endDrag();
+        await dropOutside(playlistId, onLibrary);
+        return;
+      }
       const slot = reorder;
       reorder = null;
       if (!slot || !opened) return;
@@ -270,36 +352,140 @@
   }
 </script>
 
-<section class="ff-stickview" class:ff-stickview--embedded={embedded} data-stick-view={volumePath} aria-label={name}>
-  {#if opened}
+{#snippet pauseGlyph()}
+  <svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+    <rect x="1.5" y="1" width="2.6" height="8" rx="0.6" /><rect x="5.9" y="1" width="2.6" height="8" rx="0.6" />
+  </svg>
+{/snippet}
+
+{#snippet flatNote(playlistId)}
+  {@const since = keptAsIsSince(volumePath, playlistId)}
+  {#if since}
+    <span class="ff-stickview__fnote" data-row-note title="Paused: stays as it was on {shortDate(since)}. Sync does not change it. Right-click to resume.">
+      <span class="ff-stickview__fmark">{@render pauseGlyph()}</span><span class="ff-stickview__fnote-text">paused · {shortDate(since)}</span>
+    </span>
+  {:else if rowWaits(playlistId)}
+    <span class="ff-stickview__fnote ff-stickview__fnote--waits" data-row-note title="Changed in your library. The next sync writes it.">
+      <span class="ff-stickview__fmark"><i></i></span><span class="ff-stickview__fnote-text">{status.kind === 'syncing' ? 'updating' : 'waiting to sync'}</span>
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet flatList()}
+  <div class="ff-stickview__list ff-stickview__flat" data-stick-list>
+    <div class="ff-stickview__th ff-stickview__frow">
+      <span>Playlist</span>
+      <span class="ff-stickview__c-tracks">Tracks</span>
+      <span class="ff-stickview__c-size">Size</span>
+      <span></span>
+    </div>
+    {#each playlists as pl (pl.id)}
+      {@const trackIds = tracksOnStick(pl)}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="ff-stickview__frow"
+        class:ff-stickview__frow--current={split && opened?.kind === 'playlist' && opened.id === pl.id}
+        role="button"
+        tabindex="0"
+        data-stick-row="playlist"
+        data-playlist-id={pl.id}
+        onpointerdown={(e) => onRowPointerDown(e, pl.id)}
+        onclick={() => open({ kind: 'playlist', id: pl.id })}
+        onkeydown={(e) => e.key === 'Enter' && open({ kind: 'playlist', id: pl.id })}
+        oncontextmenu={(e) => openPlaylistMenu(e, pl)}
+      >
+        <span class="ff-stickview__fname"><span class="ff-stickview__t">{pl.name}</span>{@render flatNote(pl.id)}</span>
+        <span class="ff-stickview__num ff-stickview__c-tracks">{trackIds.length}</span>
+        <span class="ff-stickview__num ff-stickview__c-size">{sizeOf(trackIds)}</span>
+        <button
+          type="button"
+          class="ff-stickview__x"
+          aria-label="Take {pl.name} off this stick"
+          title="Take off this stick"
+          {@attach nativeListener('click', (e) => {
+            e.stopPropagation();
+            void removePlaylistFromStick(volumePath, pl.id);
+          })}
+        >
+          <Icon name="x" size={12} />
+        </button>
+      </div>
+    {/each}
+    {#each onlyOnStick as pl (pl.id)}
+      <button
+        type="button"
+        class="ff-stickview__frow"
+        class:ff-stickview__frow--current={split && opened?.kind === 'foreign' && opened.id === pl.id}
+        data-stick-row="foreign"
+        title="Made elsewhere. Sync never removes it."
+        onclick={() => open({ kind: 'foreign', id: pl.id })}
+      >
+        <span class="ff-stickview__fname">
+          <span class="ff-stickview__t">{pl.name}</span>
+          <span class="ff-stickview__fnote" data-row-note><span class="ff-stickview__fnote-text">made elsewhere</span></span>
+        </span>
+        <span class="ff-stickview__num ff-stickview__c-tracks">{pl.track_count}</span>
+        <span class="ff-stickview__num ff-stickview__c-size">-</span>
+        <span></span>
+      </button>
+    {/each}
+    {#if allIds.length > 0 || playlists.length === 0}
+      <button
+        type="button"
+        class="ff-stickview__frow"
+        class:ff-stickview__frow--current={split && opened?.kind === 'all'}
+        data-stick-row="all"
+        title="Tracks dropped on the stick outside any playlist. Always written."
+        onclick={() => open({ kind: 'all' })}
+      >
+        <span class="ff-stickview__fname"><span class="ff-stickview__t">Single tracks</span></span>
+        <span class="ff-stickview__num ff-stickview__c-tracks">{allIds.length}</span>
+        <span class="ff-stickview__num ff-stickview__c-size">{sizeOf(allIds)}</span>
+        <span></span>
+      </button>
+    {/if}
+    {#if playlists.length === 0}
+      <p class="ff-stickview__hint">
+        {needsSetup ? 'Set this stick up first, then choose the playlists to put on it.' : embedded ? 'Drag a playlist here to put it on the stick.' : 'Drag a playlist from the sidebar to put it on this stick.'}
+      </p>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet dropStrip()}
+  {#if stripShown}
+    <div
+      class="ff-stickview__strip"
+      class:ff-stickview__strip--hot={stripHot}
+      data-put-strip
+      data-drop-stick-path={volumePath}
+      data-drop-surface="strip"
+    >
+      <Icon name="plus" size={13} />
+      <span>{stripHot ? hoveredStickDropLabel() : `Put on ${name}`}</span>
+    </div>
+  {/if}
+  {#if flash}
+    <div class="ff-stickview__flash" role="status" data-stick-flash>{flash}</div>
+  {/if}
+{/snippet}
+
+{#snippet openedPane()}
     <header class="ff-stickview__plhead" data-stick-playlist-header>
       <div class="ff-stickview__plmain">
-        <button type="button" class="ff-stickview__crumb" onclick={() => (openRow = null)}>
-          {#if embedded}<Icon name="chevron-left" size={12} />On this stick{:else}{name}{/if}
-        </button>
-        <span class="ff-stickview__sep">/</span>
+        {#if !split}
+          <button type="button" class="ff-stickview__crumb" onclick={() => (openRow = null)}>
+            {#if embedded}<Icon name="chevron-left" size={12} />On this stick{:else}{name}{/if}
+          </button>
+          <span class="ff-stickview__sep">/</span>
+        {/if}
         <span class="ff-stickview__plname">{opened.name}</span>
-        <span class="ff-stickview__plmeta">
-          {opened.count} {opened.count === 1 ? 'track' : 'tracks'}{opened.kind === 'foreign' ? '' : ` · ${sizeOf(opened.trackIds)}`}
+        <span class="ff-stickview__plmeta" data-keep-note>
+          {opened.count} {opened.count === 1 ? 'track' : 'tracks'}{opened.kind === 'foreign' ? '' : ` · ${sizeOf(opened.trackIds)}`}{openedKeptSince ? ` · paused, as of ${shortDate(openedKeptSince)}` : ''}
         </span>
       </div>
-      {#if opened.kind === 'playlist' && canSwitch}
-        <label class="ff-stickview__keep" data-keep-updated>
-          <Switch
-            on={!openedKeptSince}
-            label="Keep updated"
-            onChange={(on) => {
-              notice = '';
-              void setKeepUpdated(volumePath, opened.id, on);
-            }}
-          />
-          <span>Keep updated</span>
-          <small data-keep-note>
-            {#if openedKeptSince}as of {shortDate(openedKeptSince)}{:else if lastSync}synced {syncAge(lastSync.at)}{/if}
-          </small>
-        </label>
-      {:else if opened.kind === 'playlist'}
-        <span class="ff-stickview__keep ff-stickview__keep--fixed" data-keep-updated-fixed>Follows your library</span>
+      {#if opened.kind === 'playlist' && canSwitch && openedKeptSince}
+        <button type="button" class="ff-stickview__syncbtn" data-resume-updates title="Follow your library again on the next sync" onclick={() => keep(opened.id, true)}>Resume updates</button>
       {/if}
     </header>
     {#if notice}
@@ -312,8 +498,11 @@
     {/if}
     {#if opened.kind === 'foreign'}
       <p class="ff-stickview__hint" data-stick-foreign-note>
-        Made elsewhere. Sync never removes it.
+        Made elsewhere. Sync never removes it. Drag tracks onto All Tracks or a playlist to bring them into your library.
       </p>
+    {/if}
+    {#if opened.kind === 'foreign' && openedTracks.length === 0}
+      <p class="ff-stickview__hint">No tracks to show.</p>
     {:else}
       <div class="ff-stickview__tracks" class:ff-stickview__tracks--reordering={reorder} data-stick-tracks bind:this={tracksEl}>
         <div class="ff-stickview__th ff-stickview__trow">
@@ -346,7 +535,7 @@
         {/if}
         {#if opened.trackIds.length === 0}
           <p class="ff-stickview__hint">No tracks yet.</p>
-        {:else}
+        {:else if opened.kind !== 'foreign'}
           <p class="ff-stickview__foot" data-stick-edit-hint>
             {#if opened.kind === 'all'}
               Removing a track here takes it off the stick on the next sync. It stays in your library.
@@ -357,104 +546,32 @@
         {/if}
       </div>
     {/if}
-  {:else}
-    {#if stripShown}
-      <div
-        class="ff-stickview__strip"
-        class:ff-stickview__strip--hot={stripHot}
-        data-put-strip
-        data-drop-stick-path={volumePath}
-        data-drop-surface="strip"
-      >
-        <Icon name="plus" size={13} />
-        <span>{stripHot ? hoveredStickDropLabel() : `Put on ${name}`}</span>
-      </div>
-    {/if}
-    {#if flash}
-      <div class="ff-stickview__flash" role="status" data-stick-flash>{flash}</div>
-    {/if}
+{/snippet}
 
-    <div class="ff-stickview__list" data-stick-list>
-      <div class="ff-stickview__th ff-stickview__row">
-        <span>Playlist</span><span>Tracks</span><span>Size</span><span>Synced</span><span>Note</span><span></span>
+<section class="ff-stickview" class:ff-stickview--embedded={embedded} data-stick-view={volumePath} aria-label={name}>
+  {#if split}
+    {@render dropStrip()}
+    <div class="ff-stickview__split">
+      <div class="ff-stickview__side">
+        <StickSummary {volumePath} part="status" />
+        {@render flatList()}
+        <StickSummary {volumePath} part="space" foot />
       </div>
-      <button type="button" class="ff-stickview__row" data-stick-row="all" onclick={() => open({ kind: 'all' })}>
-        <span class="ff-stickview__t">All tracks</span>
-        <span class="ff-stickview__num">{allIds.length}</span>
-        <span class="ff-stickview__num">{sizeOf(allIds)}</span>
-        <span></span>
-        <span class="ff-stickview__muted">tracks dropped on the stick</span>
-        <span></span>
-      </button>
-      {#each playlists as pl (pl.id)}
-        {@const trackIds = tracksOnStick(pl)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="ff-stickview__row"
-          role="button"
-          tabindex="0"
-          data-stick-row="playlist"
-          data-playlist-id={pl.id}
-          onpointerdown={(e) => onRowPointerDown(e, pl.id)}
-          onclick={() => open({ kind: 'playlist', id: pl.id })}
-          onkeydown={(e) => e.key === 'Enter' && open({ kind: 'playlist', id: pl.id })}
-          oncontextmenu={(e) => openPlaylistMenu(e, pl)}
-        >
-          <span class="ff-stickview__t">{pl.name}</span>
-          <span class="ff-stickview__num">{trackIds.length}</span>
-          <span class="ff-stickview__num">{sizeOf(trackIds)}</span>
-          <span>
-            {#if !keptAsIsSince(volumePath, pl.id)}
-              <span class="ff-stickview__synced" data-synced-mark>
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 6.5A5 5 0 0 0 4 5" /><path d="M4 2.5v2.7h2.7" /><path d="M3 9.5A5 5 0 0 0 12 11" /><path d="M12 13.5v-2.7H9.3" /></svg>
-                Synced
-              </span>
-            {/if}
-          </span>
-          <span class="ff-stickview__muted">{rowNote(pl.id)}</span>
-          <button
-            type="button"
-            class="ff-stickview__x"
-            aria-label="Take {pl.name} off this stick"
-            title="Take off this stick"
-            {@attach nativeListener('click', (e) => {
-              e.stopPropagation();
-              void removePlaylistFromStick(volumePath, pl.id);
-            })}
-          >
-            <Icon name="x" size={12} />
-          </button>
-        </div>
-      {/each}
-      {#if playlists.length === 0}
-        <p class="ff-stickview__hint">
-          {embedded ? 'Drag a playlist here to put it on the stick.' : 'Drag a playlist from the sidebar to put it on this stick.'}
-        </p>
-      {/if}
-      {#if onlyOnStick.length > 0}
-        <div class="ff-stickview__group" data-only-on-stick>
-          <span>Only on this stick</span>
-          <span class="ff-stickview__group-note">Sync never removes these</span>
-        </div>
-        {#each onlyOnStick as pl (pl.id)}
-          <button
-            type="button"
-            class="ff-stickview__row"
-            data-stick-row="foreign"
-            onclick={() => open({ kind: 'foreign', id: pl.id })}
-          >
-            <span class="ff-stickview__t">{pl.name}</span>
-            <span class="ff-stickview__num">{pl.track_count}</span>
-            <span class="ff-stickview__num">-</span>
-            <span></span>
-            <span class="ff-stickview__muted">made elsewhere</span>
-            <span></span>
-          </button>
-        {/each}
-      {/if}
+      <div class="ff-stickview__main">
+        {#if opened}{@render openedPane()}{/if}
+      </div>
     </div>
+  {:else if opened}
+    {@render openedPane()}
+  {:else}
+    {@render dropStrip()}
+    {#if embedded}<StickSummary {volumePath} part="status" />{/if}
+    {@render flatList()}
+    {#if embedded}<StickSummary {volumePath} part="space" foot />{/if}
   {/if}
 </section>
+
+<DragGhost visible={dragOut} label={dnd.ghostLabel} count={dnd.ghostCount} x={dnd.pointerX} y={dnd.pointerY} />
 
 {#if reorder}
   <div class="ff-stickview__ghost" data-stick-reorder-ghost style:left="{reorder.x + 14}px" style:top="{reorder.y + 14}px">
@@ -509,11 +626,42 @@
     flex-direction: column;
     padding: 0 0 var(--ff-space-8);
   }
-  .ff-stickview__row {
+  .ff-stickview__split {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .ff-stickview__side {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: 340px;
+    min-height: 0;
+    overflow: auto;
+    border-right: 1px solid var(--ff-border);
+    --ff-stickview-gutter: var(--ff-space-6);
+    --ff-sticksum-bg: var(--ff-bg);
+  }
+  .ff-stickview__side .ff-stickview__frow {
+    height: 28px;
+  }
+  .ff-stickview__side .ff-stickview__th,
+  .ff-stickview__side .ff-stickview__th:hover {
+    height: 32px;
+  }
+  .ff-stickview__main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+  }
+  .ff-stickview__frow {
     display: grid;
-    grid-template-columns: minmax(160px, 1.8fr) 64px 80px 90px minmax(120px, 1fr) 28px;
+    grid-template-columns: minmax(220px, 380px) 64px 88px 28px;
     align-items: center;
-    gap: var(--ff-space-4);
+    gap: var(--ff-space-5);
+    flex: none;
     height: 34px;
     padding: 0 var(--ff-stickview-gutter);
     border: none;
@@ -523,19 +671,80 @@
     text-align: left;
     cursor: pointer;
   }
-  .ff-stickview__row:hover {
+  .ff-stickview__frow:hover {
     background: var(--ff-hover);
+  }
+  .ff-stickview__frow--current,
+  .ff-stickview__frow--current:hover {
+    background: var(--ff-select);
+  }
+  .ff-stickview__frow:hover .ff-stickview__x {
+    opacity: 1;
+  }
+  .ff-stickview__fname {
+    display: flex;
+    align-items: baseline;
+    gap: var(--ff-space-5);
+    min-width: 0;
+  }
+  .ff-stickview__fname .ff-stickview__t {
+    flex: 0 1 auto;
+  }
+  .ff-stickview__fnote {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--ff-space-3);
+    flex: none;
+    color: var(--ff-muted);
+    font-size: var(--ff-type-caption);
+    white-space: nowrap;
+  }
+  .ff-stickview__fnote--waits {
+    color: var(--ff-text);
+  }
+  .ff-stickview__fmark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 9px;
+    align-self: center;
+  }
+  .ff-stickview__fmark i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ff-status-warn);
+  }
+  @container (max-width: 640px) {
+    .ff-stickview__frow {
+      grid-template-columns: minmax(0, 1fr) 40px 22px;
+      gap: var(--ff-space-4);
+    }
+    .ff-stickview__frow .ff-stickview__c-tracks {
+      text-align: right;
+    }
+  }
+  @container (max-width: 330px) {
+    .ff-stickview__fnote-text {
+      display: none;
+    }
   }
   .ff-stickview__th,
   .ff-stickview__th:hover {
-    height: 32px;
+    height: 28px;
     background: transparent;
     cursor: default;
     color: var(--ff-faint);
-    font-size: var(--ff-type-label);
-    letter-spacing: 0.09em;
+    font-family: var(--ff-font-mono);
+    font-size: var(--ff-type-label-sm);
+    font-weight: 500;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     border-bottom: 1px solid var(--ff-border);
+  }
+  .ff-stickview__th > span {
+    overflow: hidden;
+    white-space: nowrap;
   }
   .ff-stickview__t {
     overflow: hidden;
@@ -548,14 +757,9 @@
     font-family: var(--ff-font-mono);
     font-size: var(--ff-type-num);
   }
-  .ff-stickview__muted,
+  
   .ff-stickview__hint {
     color: var(--ff-muted);
-  }
-  .ff-stickview__muted {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .ff-stickview--embedded .ff-stickview__plmain {
     flex-basis: 100%;
@@ -572,21 +776,6 @@
     color: var(--ff-faint);
     font-size: var(--ff-type-small);
   }
-  .ff-stickview__synced {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ff-space-2);
-    font-size: var(--ff-type-small);
-  }
-  .ff-stickview__synced svg {
-    width: 13px;
-    height: 13px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
   .ff-stickview__x {
     display: inline-flex;
     align-items: center;
@@ -602,7 +791,7 @@
     cursor: pointer;
     opacity: 0;
   }
-  .ff-stickview__row:hover .ff-stickview__x,
+  
   .ff-stickview__x:focus-visible,
   .ff-stickview__x--shown {
     opacity: 1;
@@ -610,20 +799,6 @@
   .ff-stickview__x:hover {
     background: var(--ff-hover);
     color: var(--ff-text);
-  }
-  .ff-stickview__group {
-    display: flex;
-    justify-content: space-between;
-    padding: var(--ff-space-6) var(--ff-stickview-gutter) var(--ff-space-3);
-    color: var(--ff-muted);
-    font-size: var(--ff-type-label);
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-  }
-  .ff-stickview__group-note {
-    letter-spacing: 0;
-    text-transform: none;
-    font-size: var(--ff-type-small);
   }
   .ff-stickview__plhead {
     display: flex;
@@ -672,21 +847,19 @@
     color: var(--ff-muted);
     font-size: var(--ff-type-caption);
   }
-  .ff-stickview__keep {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ff-space-4);
+  .ff-stickview__syncbtn {
+    height: 20px;
+    padding: 0 8px;
+    border: 1px solid var(--ff-border);
+    border-radius: var(--ff-radius-md);
+    background: transparent;
     color: var(--ff-text);
-    font-size: var(--ff-type-compact);
-    white-space: nowrap;
-  }
-  .ff-stickview__keep small {
-    color: var(--ff-text-mid);
+    font: inherit;
     font-size: var(--ff-type-caption);
+    cursor: pointer;
   }
-  .ff-stickview__keep--fixed {
-    color: var(--ff-muted);
-    font-size: var(--ff-type-caption);
+  .ff-stickview__syncbtn:hover {
+    background: var(--ff-hover);
   }
   .ff-stickview__notice {
     display: flex;
@@ -764,11 +937,7 @@
     pointer-events: none;
   }
   @container (max-width: 640px) {
-    .ff-stickview__row {
-      grid-template-columns: minmax(120px, 1fr) 52px 80px 28px;
-    }
-    .ff-stickview__row > :nth-child(3),
-    .ff-stickview__row > :nth-child(5) {
+    .ff-stickview__c-size {
       display: none;
     }
   }

@@ -61,6 +61,10 @@ export function isPlatformMac(): boolean {
   return typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 }
 
+export function isPlatformLinux(): boolean {
+  return typeof navigator !== 'undefined' && /linux/i.test(navigator.platform);
+}
+
 /** Display parts for one binding, e.g. ['⌘', 'K'] on macOS or ['Ctrl', 'K'] elsewhere. */
 export function bindingParts(binding: Binding | null, mac: boolean = isPlatformMac()): string[] {
   if (!binding) return [];

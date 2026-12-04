@@ -11,6 +11,7 @@ mod masterdb;
 mod model;
 mod remap;
 mod sidecar;
+mod stick_import;
 mod usb;
 mod xml;
 
@@ -29,6 +30,7 @@ pub use anlz::{LoadedAnalysis, load_all as load_analyses};
 pub use model::*;
 pub use remap::{CaseInsensitiveResolver, PathRemap, RemapPlan, detect_common_root};
 pub use sidecar::ImportedMeta;
+pub use stick_import::StickImportReport;
 pub(crate) use sidecar::SIDECAR_FILE;
 
 pub(crate) use anlz::to_cue_points;
@@ -96,13 +98,13 @@ fn fingerprint(path: &Path, file_size: u64) -> Option<(String, u64)> {
 
 /// Existing library tracks, matched by case-insensitive path or by
 /// (lowercase file name, file size).
-struct LibraryIndex {
+pub(super) struct LibraryIndex {
     by_path: HashMap<String, i64>,
     by_fingerprint: HashMap<(String, u64), i64>,
 }
 
 impl LibraryIndex {
-    fn build(library: &LocalLibrary) -> Result<Self> {
+    pub(super) fn build(library: &LocalLibrary) -> Result<Self> {
         let mut by_path = HashMap::new();
         let mut by_fingerprint = HashMap::new();
         for track in library.get_all_tracks()? {
@@ -115,7 +117,7 @@ impl LibraryIndex {
         Ok(Self { by_path, by_fingerprint })
     }
 
-    fn find(&self, path: &Path, file_size: u64) -> Option<i64> {
+    pub(super) fn find(&self, path: &Path, file_size: u64) -> Option<i64> {
         self.by_path.get(&path_key(path)).copied().or_else(|| {
             fingerprint(path, file_size).and_then(|fp| self.by_fingerprint.get(&fp).copied())
         })
