@@ -50,6 +50,12 @@ export function flushCueEdits(): Promise<void> {
   return persister.flush();
 }
 
+/** Forget the unsaved edits of a track that is gone. */
+export function dropCueEdits(trackId: number) {
+  persister.drop(trackId);
+  unsaved.delete(trackId);
+}
+
 export function onCueSaveError(handler: (message: string) => void) {
   onSaveError = handler;
 }

@@ -17,6 +17,7 @@ export { host } from './utils/mount.js';
 export { keyColor } from './utils/key-color.js';
 export { columnVars } from './utils/column-layout.js';
 export { bpmScrub, keyScrub } from './utils/scrub.js';
+export { filterCutoffHz, filterLabel } from './utils/filter.js';
 export { ICON_NAMES } from './components/icon-glyphs.js';
 
 // Primitives (Svelte) — tier 0 (leaves: tokens/dom only)
@@ -33,6 +34,9 @@ export { default as ProgressBar } from './components/ProgressBar.svelte';
 export { default as Nudge } from './components/Nudge.svelte';
 export { default as ScrubValue } from './components/ScrubValue.svelte';
 export { default as GhostField } from './components/GhostField.svelte';
+export { default as FilterKnob } from './components/FilterKnob.svelte';
+export { default as Crossfader } from './components/Crossfader.svelte';
+export { default as ToggleBox } from './components/ToggleBox.svelte';
 export { default as LockMark } from './components/LockMark.svelte';
 export { default as SidebarSection } from './components/SidebarSection.svelte';
 export { default as ResizeHandle } from './components/ResizeHandle.svelte';
@@ -41,6 +45,7 @@ export { default as WaveformView } from './components/WaveformView.svelte';
 export { default as WaveformDisplay } from './waveform-display.js';
 
 // Primitives (Svelte) — tier 1 (compose tier 0)
+export { default as IconToggle } from './components/IconToggle.svelte';
 export { default as ColumnHeader } from './components/ColumnHeader.svelte';
 export { default as StatusBar } from './components/StatusBar.svelte';
 export { default as LevelMeter } from './components/LevelMeter.svelte';

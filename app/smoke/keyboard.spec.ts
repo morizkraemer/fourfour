@@ -56,6 +56,9 @@ test.describe('library list', () => {
     await rows(page).nth(0).click();
     await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
     expect(await ring(rows(page).nth(0))).toBe('none');
+    await page.keyboard.press('Shift');
+    await page.keyboard.press('Space');
+    expect(await ring(rows(page).nth(0)), 'a key that is not for the list').toBe('none');
     await page.keyboard.press('ArrowDown');
     expect(await ring(rows(page).nth(1))).toBe('solid');
   });
@@ -134,7 +137,7 @@ test.describe('library list', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('.ff-player-compact__meta-title')).toHaveText('Smoke Track 01');
     await page.keyboard.press('Tab');
-    await expect(page.locator('.ff-xp')).toHaveCount(0);
+    await expect(page.locator('.ff-tp')).toHaveCount(0);
     await expect(list(page)).not.toBeFocused();
   });
 
@@ -149,19 +152,19 @@ test.describe('library list', () => {
     await page.keyboard.press('Space');
     await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
     await page.keyboard.press('Tab');
-    await expect(page.locator('.ff-xp')).toBeVisible();
+    await expect(page.locator('.ff-tp')).toBeVisible();
   });
 
   test('Tab opens and closes the empty player when no track is loaded', async ({ smoke: { page } }) => {
     await expect(page.locator('.ff-player-compact__meta-title')).toHaveText('No Track Loaded');
     await page.keyboard.press('Tab');
-    await expect(page.locator('.ff-xp')).toBeVisible();
-    await expect(page.locator('.ff-xp__title')).toHaveText('No Track Loaded');
+    await expect(page.locator('.ff-tp')).toBeVisible();
+    await expect(page.locator('[data-drop-deck="a"] .ff-dside__title')).toHaveText('Drop a track');
     await page.keyboard.press('Tab');
-    await expect(page.locator('.ff-xp')).toHaveCount(0);
+    await expect(page.locator('.ff-tp')).toHaveCount(0);
     await rows(page).first().click();
     await page.keyboard.press('Tab');
-    await expect(page.locator('.ff-xp')).toBeVisible();
+    await expect(page.locator('.ff-tp')).toBeVisible();
   });
 });
 

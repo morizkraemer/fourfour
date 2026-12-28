@@ -12,12 +12,15 @@ mod backup_commands;
 mod duplicate_commands;
 mod band_analysis;
 mod command_error;
+mod deck_api;
 mod data_migration;
 mod dto;
 mod early_state;
 mod file_health;
+mod filter;
 mod heap;
 mod import_plan;
+mod mixer;
 mod perf_probe;
 mod reconnect_commands;
 mod playback;
@@ -35,6 +38,7 @@ mod track_fields;
 mod track_infos;
 mod stick_busy;
 mod stick_commands;
+mod sync;
 mod tag_scan;
 mod volumes;
 mod waveform_detail;
@@ -60,6 +64,11 @@ use analysis_run::{
 use track_fields::{apply_edits, TrackFieldEdits, TrackFields};
 use track_infos::build_track_infos;
 use import_plan::{ImportPlan, ImportPlans};
+use deck_api::{
+    deck_pause, deck_play, deck_seek, deck_set_grid, deck_set_key_lock, deck_set_key_shift,
+    deck_set_position, deck_set_sync, deck_set_tempo, deck_stop, mixer_set_crossfader,
+    mixer_set_filter, mixer_set_master, mixer_swap_filters,
+};
 use dto::{PlaylistInput, ProgressPayload, TrackInfo};
 use playback::{
     playback_configure, playback_get_config, playback_pause, playback_play, playback_resume,
@@ -1584,6 +1593,20 @@ fn main() {
             playback_set_tempo,
             playback_set_key_shift,
             playback_set_key_lock,
+            deck_play,
+            deck_pause,
+            deck_seek,
+            deck_set_position,
+            deck_stop,
+            deck_set_grid,
+            deck_set_tempo,
+            deck_set_key_shift,
+            deck_set_key_lock,
+            deck_set_sync,
+            mixer_set_master,
+            mixer_set_crossfader,
+            mixer_set_filter,
+            mixer_swap_filters,
             perf_probe::perf_mark,
         ])
         .setup(|app| {

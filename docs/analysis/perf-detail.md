@@ -28,9 +28,9 @@ Serial split after step 1 (`bench_startup detail`, 12 files): decode 965 ms, `De
 
 ## Progressive cold open (Merlin approved, flag OFF by default)
 
-With the flag on, the zoom view draws the stored 150/s columns (already scaled with the track's gains by the analysis) as soon as the track is loaded, instead of bare ground until the full 2400/s series arrives, then swaps the series in on the same canvas. Implementation: `ExpandedPlayer.svelte` passes `detailPending` as false while the flag is on; the display (`waveform-display.js` under prototyping/, untouched) already falls back to its 150/s columns when `detailPending` is false. With the flag off nothing changes: same props, same bytes, no backend change.
+With the flag on, the zoom view draws the stored 150/s columns (already scaled with the track's gains by the analysis) as soon as the track is loaded, instead of bare ground until the full 2400/s series arrives, then swaps the series in on the same canvas. Implementation: `transition/DeckWaves.svelte` (until 2026-12 `ExpandedPlayer.svelte`) passes `detailPending` as false while the flag is on; the display (`waveform-display.js` under prototyping/, untouched) already falls back to its 150/s columns when `detailPending` is false. With the flag off nothing changes: same props, same bytes, no backend change.
 
-Flag: localStorage `ff.progressiveDetail` = `1` (same pattern as panel width and player height; the app has no dev-setting UI to join). Hidden toggle: click the build line in Settings > About 5 times; it then reads "... · progressive detail" and carries `data-progressive-detail="on"`. Off by default.
+Flag: localStorage `ff.progressiveDetail` = `1` (same pattern as the panel width; the app has no dev-setting UI to join). Hidden toggle: click the build line in Settings > About 5 times; it then reads "... · progressive detail" and carries `data-progressive-detail="on"`. Off by default.
 
 Time to first painted zoom waveform (Playwright, fixture backend with the series held for 450 ms, the measured cold median of the 10k long files; 3 runs):
 

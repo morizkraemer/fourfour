@@ -32,6 +32,30 @@
   display: block;
 }
 
+.ff-player-compact__cover--badged {
+  position: relative;
+}
+
+.ff-player-compact__deck {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--ff-radius-sm);
+  background: rgba(10, 10, 10, 0.86);
+  color: var(--ff-text);
+  font-family: var(--ff-font-mono);
+  font-size: var(--ff-type-small);
+  font-weight: 600;
+  line-height: 1;
+}
+
 .ff-player-compact__bpm-key-group {
   display: flex;
   align-items: center;

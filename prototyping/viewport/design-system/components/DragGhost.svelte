@@ -1,7 +1,7 @@
 <script>
   import './drag-ghost.css';
 
-  let { label = '', count = 1, x = 0, y = 0, visible = false } = $props();
+  let { label = '', cover = '', count = 1, x = 0, y = 0, visible = false } = $props();
 </script>
 
 {#if visible}
@@ -13,6 +13,7 @@
       <span class="ff-drag-ghost__badge">{count}</span>
       <span class="ff-drag-ghost__label">{count} tracks</span>
     {:else}
+      {#if cover}<img class="ff-drag-ghost__cover" src={cover} alt="" />{/if}
       <span class="ff-drag-ghost__label">{label || '1 track'}</span>
     {/if}
   </div>

@@ -164,6 +164,51 @@ describe('player drop target', () => {
   });
 });
 
+describe('deck drop target', () => {
+  /** A deck inside the big player, which itself is a player drop zone. */
+  function stubDeck(deck: 'a' | 'b' | null) {
+    const zones: Record<string, unknown> = {
+      '[data-drop-player]': {},
+      '[data-drop-deck]': deck && { getAttribute: (name: string) => (name === 'data-drop-deck' ? deck : null) },
+    };
+    vi.stubGlobal('document', { elementFromPoint: () => ({ closest: (sel: string) => zones[sel] ?? null }) });
+  }
+
+  it('names the deck under the pointer instead of the player around it', () => {
+    dnd.dropRowIndex = 3;
+    stubDeck('b');
+    updateTrackDropTarget(10, 10);
+    expect(dnd).toMatchObject({ dropDeck: 'b', dropPlayer: false, dropRowIndex: null });
+    stubDeck('a');
+    updateTrackDropTarget(10, 10);
+    expect(dnd.dropDeck).toBe('a');
+  });
+  it('is the player beside the decks', () => {
+    stubDeck('b');
+    updateTrackDropTarget(10, 10);
+    stubDeck(null);
+    updateTrackDropTarget(10, 10);
+    expect(dnd).toMatchObject({ dropDeck: null, dropPlayer: true });
+  });
+  it('clears when the pointer leaves and when the drag ends', () => {
+    stubDeck('b');
+    updateTrackDropTarget(10, 10);
+    stubDocument(null);
+    updateTrackDropTarget(10, 10);
+    expect(dnd.dropDeck).toBeNull();
+    stubDeck('b');
+    updateTrackDropTarget(10, 10);
+    endDrag();
+    expect(dnd.dropDeck).toBeNull();
+  });
+  it('takes tracks only', () => {
+    endDrag();
+    stubDeck('b');
+    updateTrackDropTarget(10, 10);
+    expect(dnd.dropDeck).toBeNull();
+  });
+});
+
 describe('new playlist drop targets', () => {
   function stubHit(selector: string) {
     vi.stubGlobal('document', {

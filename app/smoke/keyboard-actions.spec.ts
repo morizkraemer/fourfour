@@ -105,8 +105,8 @@ test.describe('waveform seek by keys', () => {
   test('the expanded waveform is a slider too, and arrows outside a focused slider do not seek', async ({ smoke: { page } }) => {
     await loadPaused(page);
     await page.locator('.ff-player-compact__expand-btn').click();
-    await expect(page.locator('.ff-xp')).toBeVisible();
-    const wave = page.locator('.ff-xp__wave');
+    await expect(page.locator('.ff-tp')).toBeVisible();
+    const wave = page.locator('[data-drop-deck="a"] [data-wave-slider]');
     await expect(wave).toHaveAttribute('role', 'slider');
     await wave.focus();
     await page.keyboard.press('Shift+ArrowRight');
@@ -115,7 +115,7 @@ test.describe('waveform seek by keys', () => {
     await expect(wave).toHaveAttribute('aria-valuetext', '0:00 of 3:14');
 
     await page.keyboard.press('Escape');
-    await expect(page.locator('.ff-xp')).toHaveCount(0);
+    await expect(page.locator('.ff-tp')).toHaveCount(0);
     await focusList(page);
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowDown');

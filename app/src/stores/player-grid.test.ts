@@ -20,6 +20,7 @@ import {
   beatGridNudgeLeft,
   beatGridNudgeRight,
   beatGridSetCurrent,
+  flushBeatGridEdits,
   loadPlayerTrack,
   player,
   resetPlayerTransport,
@@ -79,7 +80,10 @@ beforeEach(async () => {
   invokeMock.mockClear();
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(async () => {
+  await flushBeatGridEdits();
+  vi.useRealTimers();
+});
 
 describe('beat grid editing in the player', () => {
   it('shows a nudge at once as a new track object (the waveform only reacts to that)', () => {

@@ -3,6 +3,7 @@
  */
 
 import { ROW_HEIGHT } from '../lib/rowWindow.ts';
+import type { DeckId } from './deck-registry.svelte.ts';
 
 export type DragKind = 'tracks' | 'column' | 'playlist' | null;
 export type StickSurface = 'row' | 'strip' | 'board';
@@ -51,6 +52,8 @@ export const dnd = $state({
   dropRibbon: false,
   /** Pointer is over the player */
   dropPlayer: false,
+  /** Deck under the pointer; only the big player marks its decks */
+  dropDeck: null as DeckId | null,
   /** Column key being dragged or hovered for reorder */
   columnDragKey: null as string | null,
   columnDropKey: null as string | null,
@@ -83,6 +86,7 @@ export function startTrackDrag(
   dnd.dropStickPath = null;
   dnd.dropRibbon = false;
   dnd.dropPlayer = false;
+  dnd.dropDeck = null;
   dnd.dropNewPlaylist = false;
 }
 
@@ -94,8 +98,9 @@ export function updateTrackDropTarget(clientX: number, clientY: number) {
   dnd.dropLibrary = !!hit?.closest('[data-drop-library]');
   const playlistCard = hit?.closest('[data-drop-playlist-id]');
   const stickCard = hit?.closest('[data-drop-stick-path]');
-  dnd.dropPlayer = !!hit?.closest('[data-drop-player]');
-  if (dnd.dropPlayer) {
+  dnd.dropDeck = (hit?.closest('[data-drop-deck]')?.getAttribute('data-drop-deck') as DeckId | undefined) ?? null;
+  dnd.dropPlayer = !dnd.dropDeck && !!hit?.closest('[data-drop-player]');
+  if (dnd.dropPlayer || dnd.dropDeck) {
     dnd.dropRibbon = false;
     dnd.dropCardPlaylistId = null;
     dnd.dropStickPath = null;
@@ -206,6 +211,7 @@ export function endDrag() {
   dnd.playlistDragFromStick = null;
   dnd.dropRibbon = false;
   dnd.dropPlayer = false;
+  dnd.dropDeck = null;
   dnd.dropNewPlaylist = false;
   dnd.columnDragKey = null;
   dnd.columnDropKey = null;

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './app.ts';
+import { deckField, expect, test } from './app.ts';
 import { SMOKE_STICKS_KEY } from './tauri-mock.ts';
 
 const SANDISK = '/Volumes/SanDisk 32GB';
@@ -65,18 +65,18 @@ test('library activity: Enter opens the panel, focus moves in, Escape returns fo
   await expect(chip(page)).toBeFocused();
 });
 
-test('BPM popup: Escape closes it and returns focus to the pencil', async ({ smoke: { page } }) => {
+test('BPM popup: Escape closes it and returns focus to the BPM field', async ({ smoke: { page } }) => {
   await page.locator('[data-track-row]').first().dblclick();
   await expect(page.locator('.ff-player-compact__meta-title')).toHaveText('Smoke Track 01');
   await page.locator('.ff-player-compact__expand-btn').click();
-  const pen = page.getByRole('button', { name: 'Edit track BPM' });
-  await pen.focus();
-  await page.keyboard.press('Enter');
+  const field = deckField(page, 'a', 'BPM');
+  await field.focus();
+  await page.keyboard.press('Shift+Enter');
   const popup = page.getByRole('dialog', { name: 'Track BPM' });
   await expect(popup).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(popup).toHaveCount(0);
-  await expect(pen).toBeFocused();
+  await expect(field).toBeFocused();
 });
 
 test('player: the focused CUE button answers Space, Space and Enter on Play toggle once each', async ({ smoke }) => {

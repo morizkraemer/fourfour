@@ -1,15 +1,19 @@
 /**
  * track-edits.svelte.ts — hand-set BPM / key of a track. A BPM change re-spaces the beat grid.
  * Persists through the library (re-analysis keeps these) and updates the table
- * row, the inspector and the loaded player track.
+ * row, the inspector and every deck that holds the track.
  */
 
-import { analyzeTrackIds, library, bumpLibraryTracks, libraryTrackById } from './library.svelte.ts';
+import { analyzeTrackIds, library, bumpLibraryTracks, isTrackAnalyzing, libraryTrackById } from './library.svelte.ts';
 import { flushBeatGridEdits, player, refreshLoadedBeatGrid, setTrackMode, toggleExpanded } from './player.svelte.ts';
+import { alsoSavesGrids, dropBeatGridEdits, gridUnsaved } from './deck.svelte.ts';
+import { decksHolding } from './deck-registry.svelte.ts';
+import { synthesizeBeats, type PlayerTrack } from './player-track.ts';
 import { selectedTrack } from './selection.svelte.ts';
 import { tick } from 'svelte';
 import { gridAnchorMs, rescaleBeats, type BeatMarker } from '../lib/beatGrid.ts';
 import { createPersister } from '../lib/persister.ts';
+import { readyAnalysisFields } from '../services/analysis-data.ts';
 import { editFailureText } from '../lib/userErrors.ts';
 import { BPM_MAX, BPM_MIN, camelotStep, doubleBpm, halveBpm, stepBpm } from '../lib/tempo.ts';
 import type { Tier } from '../lib/tempo.ts';
@@ -33,22 +37,41 @@ function reportFailure(what: string, err: unknown) {
   library.statusMessage = editFailureText(what, err);
 }
 
-function showBpm(trackId: number, bpm: number) {
+const loadedTrack = (trackId: number): PlayerTrack | null => decksHolding(trackId)[0]?.state.track ?? null;
+
+/** The same change on every deck that holds the track; a changed grid reaches the engine from there. */
+function showOnDecks(trackId: number, change: Partial<PlayerTrack>) {
+  for (const { state } of decksHolding(trackId)) {
+    if (state.track) state.track = { ...state.track, ...change };
+  }
+}
+
+function showBpm(trackId: number, bpm: number, locked = true) {
   const track = trackById(trackId);
   if (track) {
-    track.bpm = bpm.toFixed(1);
+    track.bpm = bpm > 0 ? bpm.toFixed(1) : '—';
     track.bpmExact = bpm;
-    track.bpmLocked = true;
+    track.bpmLocked = locked;
     bumpLibraryTracks([trackId]);
   }
-  if (player.track?.id === trackId) player.track = { ...player.track, bpm: bpm.toFixed(2) };
+  showOnDecks(trackId, { bpm: bpm > 0 ? bpm.toFixed(2) : '—' });
 }
 
 let respacedGrid: { trackId: number; from: BeatMarker[]; fromAnchorMs: number | null; to: BeatMarker[] } | null = null;
 
+/** Whether a loaded track has no beats because its analysis found none, not because that is still to come. */
+function analyzedWithoutGrid(trackId: number): boolean {
+  return !isTrackAnalyzing(trackId) && trackById(trackId)?.analyzed === true && decksHolding(trackId).every(({ state }) => !state.loading);
+}
+
 function respaceLoadedGrid(trackId: number, bpm: number) {
-  const loaded = player.track;
-  if (!loaded || loaded.id !== trackId || !loaded.beats.length) return;
+  const loaded = loadedTrack(trackId);
+  if (!loaded) return;
+  if (!loaded.beats.length) {
+    // The library keeps only the BPM of such a track; its grid is made from that on every load, so here too.
+    if (analyzedWithoutGrid(trackId)) showOnDecks(trackId, { beats: synthesizeBeats(bpm, loaded.durationMs) });
+    return;
+  }
   const cached = respacedGrid?.trackId === trackId && respacedGrid.to === loaded.beats ? respacedGrid : null;
   const from = cached ? cached.from : loaded.beats;
   const fromAnchorMs = cached ? cached.fromAnchorMs : loaded.gridAnchorMs;
@@ -56,28 +79,43 @@ function respaceLoadedGrid(trackId: number, bpm: number) {
   const durationMs = durationSecs ? durationSecs * 1000 : loaded.durationMs;
   const to = rescaleBeats(from, bpm, durationMs, fromAnchorMs);
   respacedGrid = { trackId, from, fromAnchorMs, to };
-  player.track = { ...loaded, beats: to, gridAnchorMs: gridAnchorMs(from, fromAnchorMs) };
+  showOnDecks(trackId, { beats: to, gridAnchorMs: gridAnchorMs(from, fromAnchorMs) });
 }
 
 const bpmPersister = createPersister<number>(saveBpmAndGrid, (err) => reportFailure('set the BPM', err));
+alsoSavesGrids(bpmPersister);
+
+/** Forget a BPM not saved yet, of a track that is gone. */
+export const dropBpmEdits = (trackId: number) => bpmPersister.drop(trackId);
 
 function currentBpm(trackId: number): number {
   const row = trackById(trackId);
   if (row?.bpmExact) return row.bpmExact;
-  return player.track?.id === trackId ? Number(player.track.bpm) : NaN;
+  return Number(loadedTrack(trackId)?.bpm);
+}
+
+/** Rows and decks show what the library has again, after an edit was not stored. A grid edited meanwhile is kept. */
+async function showStoredBpmAndGrid(trackId: number): Promise<void> {
+  const shown = loadedTrack(trackId)?.beats;
+  try {
+    const stored = await getAnalysisData(trackId, true);
+    if (!stored || loadedTrack(trackId)?.beats !== shown) return;
+    const bpm = readyAnalysisFields(stored).bpm ? Number(stored.bpm) || 0 : 0;
+    showBpm(trackId, bpm, stored.bpm_locked === true);
+    await refreshLoadedBeatGrid(trackId, shown);
+  } catch (err) {
+    console.warn('the stored BPM is unavailable:', err);
+  }
 }
 
 async function saveBpmAndGrid(trackId: number, bpm: number): Promise<void> {
   await flushBeatGridEdits();
-  const shown = player.track?.id === trackId ? player.track.beats : undefined;
+  const shown = loadedTrack(trackId)?.beats;
   try {
     await rescaleBeatGrid(trackId, bpm);
   } catch (err) {
-    reportFailure('set the BPM', err);
-    const stored = await getAnalysisData(trackId, true);
-    if (stored?.bpm) showBpm(trackId, Number(stored.bpm));
-    await refreshLoadedBeatGrid(trackId);
-    return;
+    await showStoredBpmAndGrid(trackId);
+    throw err;
   }
   await refreshLoadedBeatGrid(trackId, shown);
 }
@@ -153,12 +191,12 @@ async function saveTrackKey(trackId: number, key: string): Promise<boolean> {
     track.keyLocked = true;
     bumpLibraryTracks([trackId]);
   }
-  if (player.track?.id === trackId) player.track = { ...player.track, key };
+  showOnDecks(trackId, { key });
   return true;
 }
 
 export async function stepTrackKey(trackId: number, units: number): Promise<boolean> {
-  const current = requestedKeys.get(trackId) ?? trackById(trackId)?.key ?? (player.track?.id === trackId ? player.track.key : '');
+  const current = requestedKeys.get(trackId) ?? trackById(trackId)?.key ?? loadedTrack(trackId)?.key;
   const next = camelotStep(current ?? '', units);
   return next !== null && (await commitTrackKey(trackId, next));
 }
@@ -193,8 +231,22 @@ export async function releaseTrackEdits(trackId: number): Promise<void> {
   }
 }
 
+/**
+ * Forget the BPM and grid edits not saved yet and wait for one on its way: a write after the release would lock the
+ * track again. What was dropped is taken off the decks too, they may not get a new analysis (its file is gone).
+ */
+async function dropBpmAndGridEdits(trackId: number): Promise<void> {
+  const unsaved = gridUnsaved(trackId);
+  bpmPersister.drop(trackId);
+  dropBeatGridEdits(trackId);
+  await bpmPersister.flush();
+  await flushBeatGridEdits();
+  if (unsaved) await showStoredBpmAndGrid(trackId);
+}
+
 /** Give one hand-set value back to the analysis: release only it (the BPM with its grid, or the key) and analyse the track again. */
 export async function resetTrackFieldToAnalyzed(trackId: number, field: 'bpm' | 'key'): Promise<void> {
+  if (field === 'bpm') await dropBpmAndGridEdits(trackId);
   try {
     await releaseUserField(trackId, field);
   } catch (err) {
@@ -227,8 +279,6 @@ export async function commitTrackFields(trackId: number, edits: TrackFieldEdits)
     if (track.raw) track.raw = { ...track.raw, ...saved };
     bumpLibraryTracks([trackId]);
   }
-  if (player.track?.id === trackId) {
-    player.track = { ...player.track, title: saved.title, artist: saved.artist || '—' };
-  }
+  showOnDecks(trackId, { title: saved.title, artist: saved.artist || '—' });
   return true;
 }

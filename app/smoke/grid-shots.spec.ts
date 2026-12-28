@@ -18,9 +18,9 @@ test('grid review shots: big player at three zoom levels, small player', async (
   await page.screenshot({ path: join(OUT!, 'small-player.png'), clip: (await compact.boundingBox())! });
 
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
-  const display = page.locator('.ff-xp .waveform-display');
-  const zoom = (await page.locator('.ff-xp .waveform-display__zoom').boundingBox())!;
+  await expect(page.locator('.ff-tp')).toBeVisible();
+  const display = page.locator('[data-drop-deck="a"] [data-wave-slider]');
+  const zoom = (await page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom').boundingBox())!;
   for (const [label, wheel] of [['big-zoomed-out', 1200], ['big-default', -1200], ['big-zoomed-in', -700]] as const) {
     await page.mouse.move(zoom.x + zoom.width / 2, zoom.y + zoom.height / 2);
     await page.mouse.wheel(0, wheel);

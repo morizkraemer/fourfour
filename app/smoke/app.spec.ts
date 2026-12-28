@@ -1,5 +1,5 @@
 import { TRACK_COUNT } from './fixture.ts';
-import { dragTo, expect, loadByDoubleClick, rowByTitle, rows, rowTitles, sidebarPlaylist, test } from './app.ts';
+import { deckField, deckOf, dragTo, expect, loadByDoubleClick, rowByTitle, rows, rowTitles, sidebarPlaylist, test } from './app.ts';
 
 const TRACK = 'Smoke Track 03';
 const OTHER_TRACK = 'Smoke Track 05';
@@ -65,26 +65,26 @@ test('play and pause toggle the transport', async ({ smoke: { page } }) => {
 test('expands the big player and collapses it with Escape', async ({ smoke: { page } }) => {
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.ff-xp')).toHaveCount(0);
+  await expect(page.locator('.ff-tp')).toHaveCount(0);
   await expect(page.locator('.ff-player-compact')).toBeVisible();
 });
 
-test('the BPM pencil opens its popup without shifting the header, and saving re-spaces the grid', async ({ smoke }) => {
+test('right-click on the BPM field opens its popup without shifting the deck, and saving re-spaces the grid', async ({ smoke }) => {
   const { page } = smoke;
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
 
-  const group = page.locator('.ff-xp .ff-ptempo--xp');
+  const group = deckOf(page, 'a');
   const fieldBox = async (name: string) => (await group.locator(`[role="group"][aria-label="${name}"]`).boundingBox())!;
-  const pads = page.locator('.ff-xp__pads');
+  const pads = group.locator('[data-cue-tools]');
   const padsBefore = await pads.boundingBox();
   const bpmBefore = await fieldBox('BPM');
   const keyBefore = await fieldBox('Key');
 
-  await group.getByRole('button', { name: 'Edit track BPM' }).click();
+  await deckField(page, 'a', 'BPM').click({ button: 'right' });
   const popup = page.getByRole('dialog', { name: 'Track BPM' });
   await expect(popup.getByRole('textbox', { name: 'Track BPM' })).toHaveValue('126.00');
   expect(await fieldBox('BPM')).toEqual(bpmBefore);
@@ -96,40 +96,45 @@ test('the BPM pencil opens its popup without shifting the header, and saving re-
   await expect(popup).toHaveCount(0);
   await expect(rowByTitle(page, TRACK).locator('[data-col-key="bpm"]')).toContainText('63.0');
   await expect.poll(async () => (await smoke.invokes('rescale_beat_grid')).length + (await smoke.invokes('set_beat_grid')).length).toBeGreaterThan(0);
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
   expect(await fieldBox('BPM')).toEqual(bpmBefore);
 });
 
-test('memory cue chips add at the playhead, jump and remove with Alt', async ({ smoke }) => {
+test('memory cues add at the playhead, step and remove with Alt', async ({ smoke }) => {
   const { page } = smoke;
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp__pads .ff-xp__pad--set')).toHaveCount(1);
-  const chips = page.locator('.ff-xp [data-memory-chip]');
-  const before = await chips.count();
-  await page.locator('.ff-xp').getByRole('button', { name: 'Add memory cue', exact: true }).click();
-  await expect(chips).toHaveCount(before + 1);
+  await expect(deckOf(page, 'a').locator('[data-pad]')).toHaveCount(1);
+  const memory = deckOf(page, 'a').locator('[data-memory-at]');
+  const count = async () => Number(await memory.getAttribute('data-memory-count'));
+  const before = await count();
+  await deckOf(page, 'a').getByRole('button', { name: 'Add memory cue', exact: true }).click();
+  await expect.poll(count).toBe(before + 1);
   await expect.poll(async () => (await smoke.invokes('set_cues')).length).toBeGreaterThan(0);
-  await chips.last().click({ modifiers: ['Alt'] });
-  await expect(chips).toHaveCount(before);
+  await expect(memory).not.toHaveAttribute('data-memory-at', '0');
+  const seeks = (await smoke.invokes('playback_seek')).length;
+  await memory.click();
+  await expect.poll(async () => (await smoke.invokes('playback_seek')).length).toBeGreaterThan(seeks);
+  await memory.click({ modifiers: ['Alt'] });
+  await expect.poll(count).toBe(before);
 });
 
 test('adds the next free hot cue with Shift+C and removes one with Alt', async ({ smoke }) => {
   const { page } = smoke;
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  const pads = page.locator('.ff-xp__pads');
-  await expect(pads.locator('.ff-xp__pad--set')).toHaveCount(1);
-  await expect(pads.locator('[data-pad="A"]')).toHaveClass(/ff-xp__pad--set/);
+  const pads = deckOf(page, 'a').locator('[data-pad]');
+  await expect(pads).toHaveCount(1);
+  await expect(pads).toHaveAttribute('data-pad', 'A');
 
   await page.keyboard.press('Shift+C');
-  await expect(pads.locator('.ff-xp__pad--set')).toHaveCount(2);
-  await expect(pads.locator('[data-pad="B"]')).toHaveClass(/ff-xp__pad--set/);
+  await expect(pads).toHaveCount(2);
+  await expect(pads.nth(1)).toHaveAttribute('data-pad', 'B');
   await expect.poll(async () => (await smoke.invokes('set_cues')).length).toBeGreaterThan(0);
 
-  await pads.locator('[data-pad="B"]').click({ modifiers: ['Alt'] });
-  await expect(pads.locator('[data-pad="B"]')).not.toHaveClass(/ff-xp__pad--set/);
-  await expect(pads.locator('.ff-xp__pad--set')).toHaveCount(1);
+  await pads.nth(1).click({ modifiers: ['Alt'] });
+  await expect(pads).toHaveCount(1);
+  await expect(pads).toHaveAttribute('data-pad', 'A');
 });
 
 test('command palette opens with Ctrl+K, filters and runs a command', async ({ smoke: { page } }) => {

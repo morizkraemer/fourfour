@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildColumnContextMenuItems,
   buildFolderContextMenuItems,
@@ -10,6 +10,10 @@ import {
 } from './context-menus.ts';
 import { ALL_COLUMN_KEYS, getLayout } from '../stores/table-columns.svelte.ts';
 import { FAVORITE_SLOTS, library } from '../stores/library.svelte.ts';
+import { decks } from '../stores/decks.svelte.ts';
+import { fileStatus } from '../stores/file-status.svelte.ts';
+import { row } from '../stores/deck-fixtures.env.ts';
+import type { PlayerTrack } from '../stores/player-track.ts';
 
 describe('buildSidebarSectionMenuItems', () => {
   it('offers Add favorite only when allowed', () => {
@@ -68,6 +72,53 @@ describe('buildTrackContextMenuItems', () => {
     const single = buildTrackContextMenuItems({ trackIds: [1], activePlaylist: pl, isUsbView: false });
     expect(many.map((i) => i.label)).toContain('Remove from Warmup');
     expect(single.map((i) => i.label)).toContain('Remove from playlist');
+  });
+});
+
+describe('loading a track onto a deck', () => {
+  const menu = (trackIds: number[], isUsbView = false) => buildTrackContextMenuItems({ trackIds, activePlaylist: null, isUsbView });
+  const loadLabels = (trackIds: number[], isUsbView = false) =>
+    menu(trackIds, isUsbView).flatMap((i) => (i.label?.startsWith('Load to') ? [i.label] : []));
+  const put = (deck: 'a' | 'b', id: number) => (decks[deck].state.track = { id } as PlayerTrack);
+
+  beforeEach(() => {
+    library.tracks = [row(1), row(2), row(3)];
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    decks.a.state.track = null;
+    decks.b.state.track = null;
+    fileStatus.byId = {};
+    library.tracks = [];
+  });
+
+  it('offers deck B while a deck is empty, and both decks when both are loaded', () => {
+    expect(loadLabels([1])).toEqual(['Load to deck B']);
+    put('a', 1);
+    expect(loadLabels([2])).toEqual(['Load to deck B']);
+    put('b', 2);
+    expect(loadLabels([3])).toEqual(['Load to deck A', 'Load to deck B']);
+    decks.a.state.track = null;
+    expect(loadLabels([3])).toEqual(['Load to deck B']);
+  });
+  it('offers nothing for several tracks, a file that cannot be played or a stick', () => {
+    put('a', 1);
+    put('b', 2);
+    fileStatus.byId = { 3: 'missing' };
+    expect(loadLabels([1, 2])).toEqual([]);
+    expect(loadLabels([3])).toEqual([]);
+    expect(loadLabels([1], true)).toEqual([]);
+  });
+  it('makes a normal load on the deck it names', () => {
+    put('a', 1);
+    put('b', 2);
+    const load = { a: vi.spyOn(decks.a, 'load').mockResolvedValue(), b: vi.spyOn(decks.b, 'load').mockResolvedValue() };
+    const [toA, toB] = menu([3]);
+    toB.onClick!();
+    expect(load.b.mock.calls).toEqual([[library.tracks[2], undefined]]);
+    expect(load.a).not.toHaveBeenCalled();
+    toA.onClick!();
+    expect(load.a.mock.calls).toEqual([[library.tracks[2], undefined]]);
   });
 });
 

@@ -19,6 +19,8 @@ await page.goto(`${base}?mock=${count}`, { waitUntil: 'commit', timeout: 0 });
 await page.waitForSelector('[data-track-row]', { timeout: 900000 });
 await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
 await page.waitForTimeout(2500);
+// The mock offers to set up a stick on launch.
+if (await page.locator('.ff-dialog-backdrop').count()) await page.keyboard.press('Escape');
 
 const snap = (name) => page.screenshot({ path: `${outDir}/${name}.png` });
 const settle = (ms = 1200) => page.waitForTimeout(ms);
@@ -74,19 +76,19 @@ await page.locator('.ff-player-compact__expand-btn').click();
 await settle(1500);
 await snap('player-expanded');
 
-const overview = await page.locator('.waveform-display__overview').boundingBox();
+const overview = await page.locator('[data-drop-deck="a"] [data-wave="overview"]').boundingBox();
 for (const [i, f] of [0.1234, 0.3713, 0.8137].entries()) {
   await page.mouse.click(overview.x + overview.width * f, overview.y + overview.height / 2);
   await settle(900);
   await snap(`player-expanded-seek-${i}`);
 }
 
-await page.locator('[aria-label="Zoom in"]').click();
-await page.locator('[aria-label="Zoom in"]').click();
+await page.locator('[data-drop-deck="a"] [data-wave="zoom"]').hover();
+await page.mouse.wheel(0, -400);
 await settle();
 await snap('player-expanded-zoomed');
 
-await page.locator('[aria-label="Reset zoom"]').click();
+await page.mouse.wheel(0, 400);
 await settle();
 await snap('player-expanded-fit');
 

@@ -1,0 +1,104 @@
+/* The tool row of a deck, cues or grid tools: 18px boxes in a 22px row. */
+.ff-tl {
+  display: flex;
+  align-items: center;
+  gap: var(--ff-space-2);
+  height: 100%;
+  padding: 0 var(--ff-space-3);
+  background: var(--ff-bg);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ff-tl__box {
+  flex: none;
+  display: inline-flex;
+  align-items: stretch;
+  height: 18px;
+  border: 1px solid var(--ff-border-hi);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-surface);
+  overflow: hidden;
+}
+
+.ff-tl__box > * + * {
+  border-left: 1px solid var(--ff-border);
+}
+
+.ff-tl__c {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 0 0 1px;
+  border: none;
+  background: transparent;
+  color: var(--ff-text-mid);
+  font: 500 var(--ff-type-small) / 1 var(--ff-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ff-tl__c--wide {
+  padding: 0 var(--ff-space-4);
+}
+
+.ff-tl__c:hover:not(:disabled) {
+  background: var(--ff-elev-hi);
+  color: var(--ff-text);
+}
+
+.ff-tl__c:active:not(:disabled) {
+  background: var(--ff-select);
+}
+
+.ff-tl__c:disabled {
+  color: var(--ff-faint);
+  cursor: default;
+}
+
+.ff-tl__box--done {
+  border-color: var(--ff-text);
+  background: var(--ff-text);
+}
+
+.ff-tl__box--done .ff-tl__c {
+  color: var(--ff-bg);
+}
+
+.ff-tl__box--done .ff-tl__c:hover {
+  background: var(--ff-accent-hi);
+  color: var(--ff-bg);
+}
+
+.ff-tl__c:focus-visible,
+.ff-tl__chip:focus-visible {
+  outline: 1px solid var(--ff-text-mid);
+  outline-offset: -1px;
+}
+
+.ff-tl__box--off {
+  border-color: var(--ff-border);
+  background: transparent;
+}
+
+.ff-tl__label {
+  margin: 0 var(--ff-space-1);
+  color: var(--ff-muted);
+  font-family: var(--ff-font-mono);
+  font-size: var(--ff-type-label-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.ff-tl__end {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ff-space-3);
+  margin-left: auto;
+  padding-left: var(--ff-space-4);
+}

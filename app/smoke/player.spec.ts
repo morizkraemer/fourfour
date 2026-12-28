@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, loadByDoubleClick, test } from './app.ts';
+import { deckOf, expect, loadByDoubleClick, test } from './app.ts';
 
 const TRACK = 'Smoke Track 03';
 const BEAT_MS = 60000 / 126;
@@ -17,13 +17,13 @@ const exactStep = (ms: number) => {
 const distanceToStep = (ms: number) => Math.abs(ms - exactStep(ms));
 const nearestStep = (ms: number) => Math.round(exactStep(ms));
 
-const quantizeButton = (page: Page) => page.locator('.ff-xp, .ff-player-compact').getByRole('button', { name: 'Q', exact: true }).first();
-const masterTempoButton = (page: Page) => page.locator('.ff-xp, .ff-player-compact').getByRole('button', { name: 'MT', exact: true }).first();
+const quantizeButton = (page: Page) => page.locator('.ff-tp, .ff-player-compact').getByRole('button', { name: 'Q', exact: true }).first();
+const masterTempoButton = (page: Page) => page.locator('.ff-tp, .ff-player-compact').getByRole('button', { name: 'MT', exact: true }).first();
 
 async function expandWithTrack(page: Page) {
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
 }
 
 async function quantizeOff(page: Page) {
@@ -34,10 +34,10 @@ async function quantizeOff(page: Page) {
 }
 
 async function parkOnHotCueA(page: Page) {
-  await page.locator('.ff-xp__pad[data-pad="A"]').click();
-  await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Pause');
+  await page.locator('[data-drop-deck="a"] [data-pad="A"]').click();
+  await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Pause deck A');
   await page.keyboard.press('Space');
-  await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Play');
+  await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Play deck A');
 }
 
 async function cueATime(smoke: { invokes(cmd: string): Promise<Record<string, any>[]> }, previousSaves: number) {
@@ -63,7 +63,7 @@ async function cueAFlag(page: Page) {
 
 async function readCueAFlag(page: Page) {
   return page.evaluate(() => {
-    const canvas = document.querySelector('.ff-xp .waveform-display__zoom') as HTMLCanvasElement;
+    const canvas = document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom') as HTMLCanvasElement;
     const rect = canvas.getBoundingClientRect();
     const scale = canvas.width / rect.width;
     const copy = document.createElement('canvas');
@@ -103,29 +103,31 @@ test('with nothing loaded the player keeps its controls, greyed out, and nothing
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/empty-compact.png` });
 
   await page.locator('.ff-player-compact__expand-btn').click();
-  const big = page.locator('.ff-xp');
-  await expect(big).toBeVisible();
-  for (const name of ['Cue', 'Play', 'Zoom in']) await expect(big.getByRole('button', { name, exact: true })).toBeDisabled();
+  await expect(page.locator('.ff-tp')).toBeVisible();
+  const big = deckOf(page, 'a');
+  for (const name of ['Cue deck A', 'Play deck A', 'Add hot cue', 'Add memory cue', 'Grid']) await expect(big.getByRole('button', { name, exact: true })).toBeDisabled();
   await expect(big.getByRole('button', { name: 'MT', exact: true })).toBeDisabled();
   await expect(big.getByRole('button', { name: 'Q', exact: true })).toBeDisabled();
   await expect(big.locator('[role="group"][aria-label="BPM"]')).toBeVisible();
   await expect(big.locator('[role="group"][aria-label="Key"]')).toBeVisible();
   const boxes = async () => ({
     player: await page.locator('.ff-player-module').boundingBox(),
-    cue: await big.locator('.ff-xp__cue-btn').boundingBox(),
-    pads: await big.locator('.ff-xp__pads').boundingBox(),
+    cue: await big.locator('.ff-dside__cue').boundingBox(),
+    tools: await big.locator('[data-cue-tools]').boundingBox(),
+    memory: await big.getByRole('group', { name: 'Memory cues' }).evaluate((el) => (el as HTMLElement).offsetTop),
     mt: await big.getByRole('button', { name: 'MT', exact: true }).boundingBox(),
     q: await big.getByRole('button', { name: 'Q', exact: true }).boundingBox(),
     bpm: await big.locator('[role="group"][aria-label="BPM"]').boundingBox(),
     key: await big.locator('[role="group"][aria-label="Key"]').boundingBox(),
-    times: await big.locator('.ff-xp__times').boundingBox(),
+    time: await big.locator('.ff-dstats__time').boundingBox(),
+    wave: await big.locator('[data-wave="zoom"]').boundingBox(),
   });
   const emptyBig = await boxes();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/empty-expanded.png` });
 
   await page.locator('[data-track-row]').filter({ hasText: TRACK }).first().dblclick();
-  await expect(big.locator('.ff-xp__title')).toHaveText(TRACK);
-  await expect(big.locator('.ff-xp__play')).toBeEnabled();
+  await expect(big.locator('.ff-dside__title')).toHaveText(TRACK);
+  await expect(big.locator('.ff-dside__play')).toBeEnabled();
   expect(await boxes()).toEqual(emptyBig);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/loaded-expanded.png` });
 
@@ -176,6 +178,7 @@ test('Q is a text toggle next to MT, stays readable on hover and press, and is r
     await mt.hover();
     await header.screenshot({ path: `${SHOTS}/toggles-mt-off-hover.png` });
     await mt.click();
+    await expect.poll(() => colour(mt)).toBe(blue);
   }
 
   await mt.hover();
@@ -207,7 +210,7 @@ test('a hot cue set at the playhead snaps to the grid only with Q on', async ({ 
     const last = (await smoke.invokes('set_cues')).at(-1);
     return !!last && last.cues.some((c: { hot_cue_number: number }) => c.hot_cue_number === 2);
   };
-  await page.locator('.ff-xp__pad[data-pad="B"]').click({ modifiers: ['Alt'] });
+  await page.locator('[data-drop-deck="a"] [data-pad="B"]').click({ modifiers: ['Alt'] });
   await expect.poll(lastSaveHasCueB).toBe(false);
   await quantizeButton(page).click();
   await page.keyboard.press('Shift+C');
@@ -260,20 +263,20 @@ test('CUE starts from the nearest grid sixteenth with Q on, from the playhead wi
   await expandWithTrack(page);
   await quantizeOff(page);
   await page.keyboard.press('Space');
-  await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Play');
-  const overview = (await page.locator('.ff-xp .waveform-display__overview').boundingBox())!;
+  await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Play deck A');
+  const overview = (await page.locator('[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom').boundingBox())!;
   await page.mouse.click(overview.x + overview.width * 0.3, overview.y + overview.height / 2);
   await expect.poll(async () => (await smoke.invokes('playback_seek')).length + (await smoke.invokes('playback_set_position')).length).toBeGreaterThan(0);
   const position = [...(await smoke.invokes('playback_seek')), ...(await smoke.invokes('playback_set_position'))].at(-1)!.positionMs as number;
   expect(distanceToStep(position)).toBeGreaterThan(5);
 
   const pressCue = async () => {
-    const cue = page.locator('.ff-xp__cue-btn');
+    const cue = page.locator('[data-drop-deck="a"] .ff-dside__cue');
     await cue.hover();
     await page.mouse.down();
     await page.waitForTimeout(150);
     await page.mouse.up();
-    await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Play');
+    await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Play deck A');
   };
 
   await pressCue();

@@ -251,10 +251,10 @@ test.describe('r128 track load', () => {
       await page.waitForTimeout(300);
       hashes[`track${index} compact`] = (await canvasHashes('.ff-player-module canvas')).map(sha).join(' ');
       await page.locator('.ff-player-compact__expand-btn').click();
-      await page.locator('.ff-xp .waveform-display__zoom[data-bands="detail"]').waitFor({ timeout: 30_000 });
-      if ((await page.locator('.ff-xp__play').getAttribute('aria-label')) === 'Pause') await page.locator('.ff-xp__play').click();
+      await page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom[data-bands="detail"]').waitFor({ timeout: 30_000 });
+      if ((await page.locator('[data-drop-deck="a"] .ff-dside__play').getAttribute('aria-label')) === 'Pause deck A') await page.locator('[data-drop-deck="a"] .ff-dside__play').click();
       await page.waitForTimeout(300);
-      const overview = page.locator('.ff-xp .waveform-display__overview');
+      const overview = page.locator('[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom');
       const box = (await overview.boundingBox())!;
       for (const frac of [0.02, 0.37, 0.731]) {
         await page.mouse.click(box.x + box.width * frac, box.y + box.height / 2);
@@ -264,13 +264,13 @@ test.describe('r128 track load', () => {
           await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}' });
           await page.waitForTimeout(300);
         }
-        const canvases = await canvasHashes('.ff-xp canvas');
-        const shot = await page.locator('.ff-xp').screenshot(SETTLE ? { animations: 'disabled' } : undefined);
+        const canvases = await canvasHashes('.ff-tp canvas');
+        const shot = await page.locator('.ff-tp').screenshot(SETTLE ? { animations: 'disabled' } : undefined);
         if (SHOTS) writeFileSync(`${SHOTS}/track${index}-seek${frac}.png`, shot);
         hashes[`track${index} seek${frac}`] = `${canvases.map(sha).join(' ')} ${sha(shot)}`;
       }
-      await page.locator('.ff-xp__collapse').click();
-      await expect(page.locator('.ff-xp')).toHaveCount(0);
+      await page.locator('.ff-mixer__small').click();
+      await expect(page.locator('.ff-tp')).toHaveCount(0);
     }
     writeFileSync(OUT ?? 'smoke/.results/r128-identity.json', JSON.stringify(hashes, null, 1));
     console.log(`R128 identity ${Object.keys(hashes).length} snapshots`);

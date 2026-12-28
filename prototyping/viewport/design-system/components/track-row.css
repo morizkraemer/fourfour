@@ -65,6 +65,28 @@
 .ff-trow__cell--index .ff-trow__text {
   color: var(--ff-faint);
 }
+.ff-trow__deck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--ff-border-hi);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-elev);
+  color: var(--ff-text);
+  font-family: var(--ff-font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.ff-trow__deck--target {
+  border-color: var(--ff-text);
+  background: var(--ff-text);
+  color: var(--ff-bg);
+}
 .ff-trow__cell--artist .ff-trow__text {
   color: var(--ff-text-mid);
 }

@@ -207,7 +207,91 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
     };
   }
   let pendingImport: TrackInfo[] = [];
-  const playback = { path: '', position: 0, duration: 0, playing: false, timer: 0 };
+
+  type DeckName = 'a' | 'b';
+  const newDeck = () => ({
+    seq: 0,
+    path: null as string | null,
+    position: 0,
+    duration: 0,
+    playing: false,
+    tempo: 1,
+    sync: true,
+    bpm: null as number | null,
+  });
+  const playback = {
+    a: newDeck(),
+    b: newDeck(),
+    master: 'a' as DeckName,
+    crossfader: -1,
+    filter: { a: 0, b: 0 },
+    timer: 0,
+  };
+  const otherDeck = (id: DeckName): DeckName => (id === 'a' ? 'b' : 'a');
+
+  function gridBpm(beats: { time_ms: number }[] | null): number | null {
+    return beats && beats.length > 1 ? (60_000 * (beats.length - 1)) / (beats[beats.length - 1].time_ms - beats[0].time_ms) : null;
+  }
+
+  function syncOf(id: DeckName): 'off' | 'locked' | 'free' {
+    const [deck, lead] = [playback[id], playback[playback.master]];
+    if (id === playback.master || !deck.sync) return 'off';
+    return deck.path && lead.path && deck.bpm && lead.bpm ? 'locked' : 'free';
+  }
+
+  function ratioOf(id: DeckName): number {
+    const [deck, lead] = [playback[id], playback[playback.master]];
+    if (syncOf(id) !== 'locked') return deck.tempo;
+    const plain = (lead.bpm! * lead.tempo) / deck.bpm!;
+    const off = (m: number) => Math.abs(Math.log(plain * m));
+    return plain * [1, 0.5, 2].reduce((best, m) => (off(m) < off(best) ? m : best));
+  }
+
+  function makeMaster(id: DeckName) {
+    playback[id].tempo = ratioOf(id);
+    playback.master = id;
+  }
+
+  function handOverFrom(id: DeckName) {
+    if (playback.master === id && playback[otherDeck(id)].playing) makeMaster(otherDeck(id));
+  }
+
+  /** The commands of both decks; the `playback_*` ones are deck A's. */
+  function deckCommand(command: string, id: DeckName, args: Record<string, any>): unknown {
+    const deck = playback[id];
+    switch (command) {
+      case 'play':
+        if (args.grid) deck.bpm = gridBpm(args.grid);
+        else if (args.path !== deck.path) deck.bpm = null;
+        if (args.fresh) deck.tempo = 1;
+        Object.assign(deck, {
+          path: args.path,
+          position: args.positionMs,
+          duration: args.durationMs ?? 240_000,
+          playing: true,
+        });
+        startTimer();
+        break;
+      case 'pause':
+        deck.playing = false;
+        break;
+      case 'seek':
+        deck.position = args.positionMs;
+        deck.playing = deck.path !== null;
+        startTimer();
+        break;
+      case 'set_position':
+        deck.position = args.positionMs;
+        break;
+      case 'stop':
+        handOverFrom(id);
+        Object.assign(deck, newDeck(), { seq: deck.seq, sync: deck.sync });
+        break;
+    }
+    deck.seq += 1;
+    tick();
+    return command === 'pause' ? { position_ms: deck.position, seq: deck.seq } : deck.seq;
+  }
 
   function emit(event: string, payload: unknown) {
     for (const { event: name, handler } of listeners.values()) {
@@ -218,22 +302,50 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
   }
   w.__smokeEmit = emit;
 
+  function deckTick(id: DeckName) {
+    const deck = playback[id];
+    const ratio = ratioOf(id);
+    return {
+      seq: deck.seq,
+      loaded: deck.path !== null,
+      position_ms: deck.position,
+      duration_ms: deck.duration,
+      playing: deck.playing,
+      tempo_ratio: ratio,
+      base_ratio: ratio,
+      sync: syncOf(id),
+      phase_error_ms: 0,
+    };
+  }
+
   function tick() {
+    const decks = { a: deckTick('a'), b: deckTick('b') };
+    const { position_ms, duration_ms, playing, tempo_ratio } = decks.a;
     emit('playback-tick', {
-      position_ms: playback.position,
-      duration_ms: playback.duration,
-      playing: playback.playing,
+      position_ms,
+      duration_ms,
+      playing,
       level_left: 0,
       level_right: 0,
-      tempo_ratio: 1,
+      tempo_ratio,
+      decks,
+      master: playback.master,
     });
   }
 
   function startTimer() {
     window.clearInterval(playback.timer);
     playback.timer = window.setInterval(() => {
-      if (!playback.playing) return;
-      playback.position = Math.min(playback.duration, playback.position + 50);
+      const running = (['a', 'b'] as const).filter((id) => playback[id].playing);
+      if (!running.length) return;
+      const ratios = { a: ratioOf('a'), b: ratioOf('b') };
+      for (const id of running) {
+        const deck = playback[id];
+        deck.position = Math.min(deck.duration, deck.position + 50 * ratios[id]);
+        if (deck.position < deck.duration) continue;
+        deck.playing = false;
+        handOverFrom(id);
+      }
       tick();
     }, 50);
   }
@@ -243,7 +355,26 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
     const data = await w.__smokeAnalysis(trackId);
     const grid = edits.grids.get(trackId);
     const cues = edits.cues.get(trackId);
-    return { ...data, ...(grid ?? {}), ...(cues ? { cue_points: cues } : {}) };
+    const bpm = edits.tempo.get(trackId);
+    return { ...data, ...(grid ?? {}), ...(bpm ? { bpm, bpm_locked: true } : {}), ...(cues ? { cue_points: cues } : {}) };
+  }
+
+  /** The grid laid out again from its anchor (else its first bar), as the library does it. */
+  async function rescaleGrid(trackId: number, bpm: number) {
+    const { beats, duration_ms, grid_offset_ms = 0, grid_anchor_ms = null } = (await analysisFor(trackId)) as unknown as {
+      beats: { time_ms: number; bar_position: number }[];
+      duration_ms: number;
+      grid_offset_ms?: number;
+      grid_anchor_ms?: number | null;
+    };
+    const anchor = grid_anchor_ms === null ? beats.find((beat) => beat.bar_position === 1)!.time_ms : Math.round(grid_anchor_ms - grid_offset_ms);
+    const beatMs = 60_000 / bpm;
+    const spaced = [];
+    for (let k = -Math.floor(anchor / beatMs); anchor + k * beatMs <= duration_ms; k++)
+      spaced.push({ time_ms: Math.round(anchor + k * beatMs), bar_position: (((k % 4) + 4) % 4) + 1 });
+    edits.tempo.set(trackId, bpm);
+    edits.grids.set(trackId, { beats: spaced, grid_offset_ms, grid_anchor_ms: anchor + grid_offset_ms });
+    return null;
   }
 
   async function detailFor(trackId: number) {
@@ -643,35 +774,60 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
       case 'set_beat_grid':
         edits.grids.set(args.trackId, { beats: args.beats, grid_offset_ms: args.offsetMs, grid_anchor_ms: args.anchorMs });
         return null;
-      case 'rescale_beat_grid':
-        edits.tempo.set(args.trackId, args.bpm);
+      case 'release_user_field':
+        if (args.field === 'bpm') {
+          edits.grids.delete(args.trackId);
+          edits.tempo.delete(args.trackId);
+        }
         return null;
+      case 'rescale_beat_grid':
+        return rescaleGrid(args.trackId, args.bpm);
       case 'playback_play':
-        Object.assign(playback, {
-          path: args.path,
-          position: args.positionMs,
-          duration: args.durationMs ?? 240_000,
-          playing: true,
-        });
-        startTimer();
-        tick();
+        deckCommand('play', 'a', args);
         return null;
       case 'playback_pause':
-        playback.playing = false;
-        tick();
-        return playback.position;
+        deckCommand('pause', 'a', args);
+        return playback.a.position;
       case 'playback_resume':
-        playback.playing = true;
-        tick();
-        return null;
       case 'playback_seek':
+        deckCommand('seek', 'a', { positionMs: playback.a.position, ...args });
+        return null;
       case 'playback_set_position':
-        playback.position = args.positionMs;
-        tick();
+        deckCommand('set_position', 'a', args);
         return null;
       case 'playback_stop':
-        Object.assign(playback, { playing: false, position: 0 });
-        tick();
+        deckCommand('stop', 'a', args);
+        return null;
+      case 'deck_play':
+      case 'deck_pause':
+      case 'deck_seek':
+      case 'deck_set_position':
+      case 'deck_stop':
+        return deckCommand(cmd.slice('deck_'.length), args.deck, args);
+      case 'deck_set_grid':
+        playback[args.deck as DeckName].bpm = gridBpm(args.beats);
+        return null;
+      case 'deck_set_tempo':
+        playback[args.deck as DeckName].tempo = args.ratio;
+        return null;
+      case 'deck_set_sync':
+        if (!args.on) playback[args.deck as DeckName].tempo = ratioOf(args.deck);
+        playback[args.deck as DeckName].sync = args.on;
+        return null;
+      case 'deck_set_key_shift':
+      case 'deck_set_key_lock':
+        return null;
+      case 'mixer_set_master':
+        makeMaster(args.deck);
+        return null;
+      case 'mixer_set_crossfader':
+        playback.crossfader = args.value;
+        return null;
+      case 'mixer_set_filter':
+        playback.filter[args.deck as DeckName] = args.value;
+        return null;
+      case 'mixer_swap_filters':
+        playback.filter = { a: playback.filter.b, b: playback.filter.a };
         return null;
       case 'playback_configure':
       case 'playback_get_config':
@@ -746,7 +902,6 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
       case 'set_track_key':
       case 'set_track_rating':
       case 'release_user_edits':
-      case 'release_user_field':
       case 'analyze_track_ids':
         return null;
       case 'plugin:event|listen': {
@@ -788,6 +943,8 @@ export function installTauriMock(initial: LoadedState & { payloadUrl?: string })
     convertFileSrc: (path: string) => path,
     async invoke(cmd: string, args: Record<string, unknown> = {}) {
       w.__smokeInvokes.push({ cmd, args });
+      // Deck A's transport is what the `playback_*` commands mean, so tests may ask for either name.
+      if (cmd.startsWith('deck_') && args.deck === 'a') w.__smokeInvokes.push({ cmd: cmd.replace(/^deck_/, 'playback_'), args });
       if (served && cmd === 'load_state') {
         const answer = await served.answer;
         playlists = answer.playlists;

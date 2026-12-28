@@ -199,7 +199,7 @@ function expandToDetail(page: Page) {
         const q = (window as unknown as { __q50: Q50 }).__q50;
         let painted = 0;
         const paintWatch = new MutationObserver(() => {
-          if (painted || document.querySelector('.ff-xp .waveform-display__zoom')?.getAttribute('data-bands') !== 'detail') return;
+          if (painted || document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')?.getAttribute('data-bands') !== 'detail') return;
           painted = performance.now() - t0;
           performance.mark('ex-detail');
         });
@@ -225,7 +225,7 @@ function expandToDetail(page: Page) {
         };
         const poll = () => {
           if (performance.now() - t0 > 15_000) return reject(new Error('expanded detail timed out'));
-          const zoom = document.querySelector('.ff-xp .waveform-display__zoom') as HTMLCanvasElement | null;
+          const zoom = document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom') as HTMLCanvasElement | null;
           if (zoom?.dataset.bands === 'detail') return requestAnimationFrame(() => requestAnimationFrame(done));
           requestAnimationFrame(poll);
         };
@@ -327,8 +327,8 @@ test.describe('q50 perf paths', () => {
     for (const index of [3, 5, 7, 9, 11]) {
       loads.push(await loadTrack(page, index));
       expands.push(await expandToDetail(page));
-      await page.locator('.ff-xp__collapse').click();
-      await expect(page.locator('.ff-xp')).toHaveCount(0);
+      await page.locator('.ff-mixer__small').click();
+      await expect(page.locator('.ff-tp')).toHaveCount(0);
       await page.waitForTimeout(300);
     }
     record('track load to overview data ms', median(loads.map((l) => l.ready)));
@@ -407,8 +407,8 @@ test('q50 expand-to-detail profile', async ({ browser }) => {
       if (process.env.FF_PERF_PROFILE_OUT) writeFileSync(process.env.FF_PERF_PROFILE_OUT, JSON.stringify(profile));
       await cdp.detach();
     }
-    await page.locator('.ff-xp__collapse').click();
-    await expect(page.locator('.ff-xp')).toHaveCount(0);
+    await page.locator('.ff-mixer__small').click();
+    await expect(page.locator('.ff-tp')).toHaveCount(0);
     await page.waitForTimeout(300);
   }
   console.log(`expand to detail drawn ms: ${expands.map((e) => e.drawn.toFixed(0)).join(', ')}`);
@@ -432,8 +432,8 @@ test('q50 expand phases', async ({ browser }) => {
     await loadTrack(page, index);
     await page.waitForTimeout(600);
     rows.push(await expandToDetail(page));
-    await page.locator('.ff-xp__collapse').click();
-    await expect(page.locator('.ff-xp')).toHaveCount(0);
+    await page.locator('.ff-mixer__small').click();
+    await expect(page.locator('.ff-tp')).toHaveCount(0);
     await page.waitForTimeout(300);
   }
   if (traced) await browser.stopTracing();
@@ -455,10 +455,10 @@ test('q50 expand identity', async ({ browser }) => {
   for (const index of [3, 7, 11]) {
     await loadTrack(page, index);
     await expandToDetail(page);
-    if ((await page.locator('.ff-xp__play').getAttribute('aria-label')) === 'Pause') await page.locator('.ff-xp__play').click();
+    if ((await page.locator('[data-drop-deck="a"] .ff-dside__play').getAttribute('aria-label')) === 'Pause deck A') await page.locator('[data-drop-deck="a"] .ff-dside__play').click();
     await page.waitForTimeout(300);
-    const overview = page.locator('.ff-xp .waveform-display__overview');
-    const zoom = page.locator('.ff-xp .waveform-display__zoom');
+    const overview = page.locator('[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom');
+    const zoom = page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom');
     const box = (await overview.boundingBox())!;
     const zbox = (await zoom.boundingBox())!;
     for (const frac of [0.02, 0.1, 0.37, 0.5, 0.731, 0.93]) {
@@ -472,16 +472,16 @@ test('q50 expand identity', async ({ browser }) => {
         }
         const key = `track${index} seek${frac} wheel${wheel}`;
         const canvases = await page.evaluate(() => ({
-          overview: (document.querySelector('.ff-xp .waveform-display__overview') as HTMLCanvasElement).toDataURL(),
-          zoom: (document.querySelector('.ff-xp .waveform-display__zoom') as HTMLCanvasElement).toDataURL(),
-          bands: (document.querySelector('.ff-xp .waveform-display__zoom') as HTMLCanvasElement).dataset.bands ?? '',
+          overview: (document.querySelector('[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom') as HTMLCanvasElement).toDataURL(),
+          zoom: (document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom') as HTMLCanvasElement).toDataURL(),
+          bands: (document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom') as HTMLCanvasElement).dataset.bands ?? '',
         }));
         const shot = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height + zbox.height } });
         hashes[key] = `${sha(canvases.overview)} ${sha(canvases.zoom)} ${canvases.bands} ${sha(shot)}`;
       }
     }
-    await page.locator('.ff-xp__collapse').click();
-    await expect(page.locator('.ff-xp')).toHaveCount(0);
+    await page.locator('.ff-mixer__small').click();
+    await expect(page.locator('.ff-tp')).toHaveCount(0);
   }
   writeFileSync(process.env.FF_PERF_IDENT_OUT ?? 'smoke/.results/expand-identity.json', JSON.stringify(hashes, null, 1));
   console.log(`identity: ${Object.keys(hashes).length} snapshots`);
@@ -500,10 +500,10 @@ test('q50 expanded frame cost', async ({ browser }) => {
   const prefix = process.env.FF_PERF_TRACE_OUT ?? 'smoke/.results/frame-cost';
   const variants: Record<string, string> = {
     base: '',
-    'no-ov-playhead': '.ff-xp .waveform-display > div:first-child > div { display: none !important }',
+    'no-ov-playhead': '.ff-tp .waveform-display > div:first-child > div { display: none !important }',
     'no-row-canvas': '[data-track-row] canvas { display: none !important }',
     'few-rows': '[data-track-row]:nth-child(n+8) { display: none !important }',
-    'ov-willchange': '.ff-xp .waveform-display > div:first-child > div { will-change: transform }',
+    'ov-willchange': '.ff-tp .waveform-display > div:first-child > div { will-change: transform }',
   };
   let n = 0;
   for (const name of (process.env.FF_PERF_VARIANTS ?? 'base').split(',')) {

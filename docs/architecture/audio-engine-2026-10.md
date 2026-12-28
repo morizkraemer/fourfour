@@ -72,3 +72,42 @@ These exclude the device buffer (128 frames is about 2.7 ms), the 5 ms declick c
 - Linear interpolation resampling is fine for preview, not for mastering-grade playback.
 - Nothing displays `player.error`; user-visible UI is Merlin's call. The event and state exist.
 - The error callback and `Drop` shutdown are untested on a real CoreAudio device.
+
+## Two decks (2026-12)
+
+The callback plays two decks. Everything above still holds per deck; what changed is who owns what.
+
+```
+decoder A -> ring A -> voice A (tempo, declick) -> filter A -> gain A \
+                                                                       + -> safety limiter -> device
+decoder B -> ring B -> voice B (tempo, declick) -> filter B -> gain B /
+```
+
+- **Voice** (`RenderState` in `playback.rs`): one per deck, the old callback with its per-frame loop unchanged. A callback calls `begin_callback`, `render_blocks` for each piece of the buffer and `finish_callback`. An idle voice (silent, ring empty) is not rendered; `rest` only follows a new tempo or key for one second, so the next track starts at it.
+- **Mixer** (`mixer.rs`): the whole device callback. It works in 256-frame chunks. While deck B is idle, deck A's filter is off, the crossfader is at or left of the middle and the limiter is open, deck A renders straight into the device buffer: bit-identical to one deck without a mixer. No stage adds a delay, so entering and leaving that path is sample-continuous.
+- **Filter** (`filter.rs`): two TPT state-variable stages, fourth-order Butterworth. The cut-off is computed every 32 frames and the coefficient interpolated per sample. The knob takes 20 ms to a new value, 150 ms after a swap. Between low-pass and high-pass the filter fades to dry and clears its state.
+- **Limiter**: zero latency, all channels linked, gain exactly 1 until the sum passes full scale. It comes back over 150 ms to what the peaks of the last 50 to 100 ms need, and opens fully once deck A is alone. The lookahead limiter in `tempo.rs` stays inside the stretch path.
+- **Settings** (`MixerControls`): crossfader, filter targets, Master and the playing flags are atomics that outlive an output. A rebuilt output starts from them, already settled.
+- **End of a track**: seen by the callback, in the chunk it happens in. It clears the deck's playing flag and hands the Master to the other deck if that one plays. The flag holds the stream's generation, so a late "ended" cannot stop a deck that was just started again.
+- **Ticker**: one thread for both decks, only while a deck plays or the meters fall. It reads sequence numbers, transport state and positions under the engine lock, so a tick never shows an old state under a new number. The callback publishes both positions together through a version counter (`Snapshot`).
+- **Output changes**: a new device, rate or buffer size, or a lost device, stops both decks where they are. They stay loaded with their grids. Before, the engine forgot the track and the app had to send it again.
+- **Decoder poll**: a decoder whose ring is full looks again every 50 ms instead of every 0.5 ms.
+
+Tests: `mixer_tests.rs` runs both decks through the fake device, `filter.rs` and `mixer.rs` hold the unit tests, and `render_callback_never_allocates` covers two decks at buffers of 128, 512 and 1024 frames with 1, 2 and 4 channels. `report_cost_of_the_second_deck` and `report_memory_of_one_deck` (ignored, release) print the numbers.
+
+### Beat sync
+
+The deck that is not Master follows the Master in tempo and beat phase. `sync.rs` holds the maths, `mixer.rs` calls it before every chunk, `tempo.rs` plays the result.
+
+- **Grids** reach the callback as immutable tables through a lock-free queue and go back through a second one, so only control threads free them. A grid that comes with `deck_play` carries the stream's generation and takes effect with that audio. Every update has a number; a stream starts only after its own is in. If the queue is full (32 edits before one callback), the newest edit waits on the control side and goes out with the next command or tick.
+- **Whole-millisecond grids**: the library stores beats rounded to 1 ms, which makes the tempo wobble by up to 0.2 % from beat to beat. `GridTable` puts runs of 16 or more beats that a straight line explains back on that line. Moving tempos keep their beats.
+- **Tempo**: Master BPM x Master ratio x 0.5, 1 or 2 / own BPM, whichever is nearest 1, with 5 % hysteresis. Within 0.0001 of 1 it is 1, and the phase correction takes up the difference.
+- **Phase**: the error decays over 150 ms, bent by at most 4 % (8 % above 30 ms). Bending starts at 0.1 ms and ends at 0.02 ms. The rate is smoothed over 8 ms, so a moving tempo makes no step.
+- **Path**: decided from the tempo without the correction, never from the momentary rate. At the same tempo a deck stays untouched, takes errors up to 5 ms through the resampler (at most 0.5 %) and larger ones through the stretcher until it has been calm for a second. At another tempo with key lock it stays on the stretcher.
+- **Aligned start**: the command picks the place from the running deck's phase and decodes from 100 ms before it (silence where the track has not begun). In the callback the deck stays closed, skips to where it can meet the running deck, plays the lead-in through the stretcher to nobody, and opens on the exact frame. A late decoder means a longer skip, not a late beat. Meanwhile the tick reports the place it waits at. After a slow decoder the place can lie up to one bar and a little on, because it never goes back.
+- **Leaving sync** (sync off, Master change, Master ended or stopped): the tempo without the correction becomes the deck's own. Commands write that tempo before the flag and the callback reads the flag before the tempo, so there is no moment with the wrong one. The callback replaces a tempo only if no command has set one since.
+- **Tick**: `base_ratio` is where the tempo is going, not where the 60 ms glide is at the moment, so both decks show the same BPM through a tempo change. `tempo_ratio` is what is heard.
+- **A loaded deck that has not played** is not in the engine, but its grid is: the app sends it with `deck_set_grid` after a silent load, so the other deck follows it already.
+- **No grid** on either deck: the follower plays at its own tempo, state `free`.
+
+Measured numbers, bars and the command to repeat them: [transition-engine-2026-12.md](transition-engine-2026-12.md). Tests: `sync_tests.rs`. The app's stores run on this engine in `app/src/stores/real-engine.test.ts`; it needs the test binary, the file says how.

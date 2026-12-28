@@ -1,5 +1,6 @@
 <!--
-  TrackBpmPopup.svelte — the player's track BPM pencil: type the BPM, halve or double it, or tap it in.
+  TrackBpmPopup.svelte - edits the stored BPM of a deck's track, from its BPM field:
+  type the BPM, halve or double it, or tap it in.
   Save is enabled once the value differs; Enter saves, Esc cancels. Saving re-spaces the beat grid
   from its first downbeat (commitTrackBpm).
 -->
@@ -7,16 +8,16 @@
   import { untrack } from 'svelte';
   import '$ds/components/button.css';
   import Popover from './Popover.svelte';
-  import { player, setTrackMode } from '../stores/player.svelte.ts';
+  import type { Deck } from '../stores/decks.svelte.ts';
   import { commitTrackBpm, resetTrackFieldToAnalyzed } from '../stores/track-edits.svelte.ts';
   import { library } from '../stores/library.svelte.ts';
   import { doubleBpm, halveBpm, parseBpmEntry } from '../lib/tempo.ts';
   import { createTapTempo } from '../lib/tapTempo.ts';
 
-  let { anchor }: { anchor: HTMLElement | undefined } = $props();
+  let { deck, anchor }: { deck: Deck; anchor: HTMLElement | undefined } = $props();
 
-  const trackId = untrack(() => player.track?.id ?? null);
-  const savedBpm = untrack(() => Number(player.track?.bpm));
+  const trackId = untrack(() => deck.state.track?.id ?? null);
+  const savedBpm = untrack(() => Number(deck.state.track?.bpm));
   let draft = $state(savedBpm.toFixed(2));
   let inputEl: HTMLInputElement | undefined = $state();
   const tapTempo = createTapTempo();
@@ -31,11 +32,11 @@
   });
 
   $effect(() => {
-    if (player.track?.id !== trackId) close();
+    if (deck.state.track?.id !== trackId) close();
   });
 
   function close() {
-    setTrackMode('bpm', false);
+    deck.state.trackBpmMode = false;
   }
 
   function save() {
@@ -66,7 +67,7 @@
   }
 </script>
 
-<Popover {anchor} width={264} title="Track BPM" meta={handSet ? 'hand-set' : 'analyzed'} label="Track BPM" onClose={close}>
+<Popover {anchor} preferAbove width={264} title="Track BPM" meta={handSet ? 'hand-set' : 'analyzed'} label="Track BPM" onClose={close}>
   <div class="ff-bpmpop__row">
     <input
       bind:this={inputEl}

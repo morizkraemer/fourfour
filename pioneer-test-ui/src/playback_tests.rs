@@ -69,13 +69,13 @@ pub(crate) fn write_wav(
     std::fs::write(path, bytes).unwrap();
 }
 
-fn sine_wav(path: &Path, rate: u32, channels: u16, seconds: u32, hz: f32) {
+pub(crate) fn sine_wav(path: &Path, rate: u32, channels: u16, seconds: u32, hz: f32) {
     write_wav(path, rate, channels, rate * seconds, |n, _| {
         f32::sin(2.0 * std::f32::consts::PI * hz * n as f32 / rate as f32) * 0.5
     });
 }
 
-fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join("fourfour-playback-tests");
     std::fs::create_dir_all(&dir).unwrap();
     dir.join(name)
@@ -131,32 +131,36 @@ fn print_audio_frame_hashes() {
     }
 }
 
-fn peak(samples: &[f32]) -> f32 {
+pub(crate) fn peak(samples: &[f32]) -> f32 {
     samples.iter().fold(0.0, |m, s| m.max(s.abs()))
 }
 
-struct FakeBackend {
+pub(crate) struct FakeBackend {
     render: Mutex<Option<RenderFn>>,
     on_error: Mutex<Option<OutputErrorFn>>,
     channels: u16,
     forced_rate: Mutex<Option<u32>>,
-    opens: AtomicUsize,
+    pub(crate) opens: AtomicUsize,
     fail_open: AtomicBool,
 }
 
 impl FakeBackend {
     fn new() -> Arc<Self> {
+        Self::with_channels(2)
+    }
+
+    pub(crate) fn with_channels(channels: u16) -> Arc<Self> {
         Arc::new(Self {
             render: Mutex::new(None),
             on_error: Mutex::new(None),
-            channels: 2,
+            channels,
             forced_rate: Mutex::new(None),
             opens: AtomicUsize::new(0),
             fail_open: AtomicBool::new(false),
         })
     }
 
-    fn render_into(&self, buf: &mut [f32]) {
+    pub(crate) fn render_into(&self, buf: &mut [f32]) {
         let mut render = self.render.lock().unwrap();
         match render.as_mut() {
             Some(render) => render(buf, self.channels),
@@ -164,7 +168,7 @@ impl FakeBackend {
         }
     }
 
-    fn render_frames(&self, frames: usize) -> Vec<f32> {
+    pub(crate) fn render_frames(&self, frames: usize) -> Vec<f32> {
         let mut buf = vec![0.0; frames * self.channels as usize];
         self.render_into(&mut buf);
         buf
@@ -198,7 +202,7 @@ impl FakeBackend {
         None
     }
 
-    fn inject_error(&self, message: &str) {
+    pub(crate) fn inject_error(&self, message: &str) {
         if let Some(f) = self.on_error.lock().unwrap().as_ref() {
             f(message.to_string());
         }
@@ -235,9 +239,9 @@ impl OutputBackend for FakeBackend {
 }
 
 #[derive(Default)]
-struct RecordingEvents {
-    ticks: Mutex<Vec<PlaybackTick>>,
-    errors: Mutex<Vec<PlaybackError>>,
+pub(crate) struct RecordingEvents {
+    pub(crate) ticks: Mutex<Vec<PlaybackTick>>,
+    pub(crate) errors: Mutex<Vec<PlaybackError>>,
 }
 
 impl PlaybackEvents for RecordingEvents {
@@ -251,7 +255,7 @@ impl PlaybackEvents for RecordingEvents {
 }
 
 impl RecordingEvents {
-    fn tick_count(&self) -> usize {
+    pub(crate) fn tick_count(&self) -> usize {
         self.ticks.lock().unwrap().len()
     }
 
@@ -260,14 +264,17 @@ impl RecordingEvents {
     }
 }
 
-struct Rig {
-    backend: Arc<FakeBackend>,
-    engine: PlaybackEngine,
-    events: Arc<RecordingEvents>,
+pub(crate) struct Rig {
+    pub(crate) backend: Arc<FakeBackend>,
+    pub(crate) engine: PlaybackEngine,
+    pub(crate) events: Arc<RecordingEvents>,
 }
 
-fn rig() -> Rig {
-    let backend = FakeBackend::new();
+pub(crate) fn rig() -> Rig {
+    rig_with(FakeBackend::new())
+}
+
+pub(crate) fn rig_with(backend: Arc<FakeBackend>) -> Rig {
     let engine = PlaybackEngine::with_backend(backend.clone());
     Rig {
         backend,
@@ -276,23 +283,42 @@ fn rig() -> Rig {
     }
 }
 
+/// The engine used to be one deck; the tests from then read deck A's fields off `Inner`.
+impl std::ops::Deref for Inner {
+    type Target = DeckState;
+
+    fn deref(&self) -> &DeckState {
+        self.deck(Deck::A)
+    }
+}
+
+trait WholeMilliseconds {
+    fn load(&self, _: Ordering) -> u64;
+}
+
+impl WholeMilliseconds for f64 {
+    fn load(&self, _: Ordering) -> u64 {
+        *self as u64
+    }
+}
+
 impl Rig {
-    fn events(&self) -> Arc<dyn PlaybackEvents> {
+    pub(crate) fn events(&self) -> Arc<dyn PlaybackEvents> {
         self.events.clone()
     }
 
-    fn play(&self, path: &Path, position_ms: u64, duration_ms: Option<u64>) -> Result<(), String> {
+    pub(crate) fn play(&self, path: &Path, position_ms: u64, duration_ms: Option<u64>) -> Result<(), String> {
         self.engine
             .play(self.events(), path.to_str().unwrap(), position_ms, duration_ms)
             .map_err(|e| e.message)
     }
 
-    fn seek(&self, position_ms: u64) {
+    pub(crate) fn seek(&self, position_ms: u64) {
         self.engine.seek(self.events(), position_ms).unwrap();
     }
 }
 
-fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
+pub(crate) fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
         if cond() {
@@ -317,7 +343,7 @@ fn collect_until_audible_frames(backend: &FakeBackend, audible_frames: usize) ->
     out
 }
 
-fn is_audible(buf: &[f32]) -> bool {
+pub(crate) fn is_audible(buf: &[f32]) -> bool {
     buf.iter().any(|s| s.abs() > 1e-3)
 }
 
@@ -889,8 +915,8 @@ fn a_file_that_cannot_be_decoded_is_decode_failed_from_the_command_and_from_the_
 
 #[test]
 fn the_error_event_serialises_with_its_kind() {
-    let event = PlaybackError { kind: ErrorKind::DecodeFailed, message: "x".into(), path: Some("/a.mp3".into()) };
-    assert_eq!(serde_json::to_value(event).unwrap(), serde_json::json!({ "kind": "decode_failed", "message": "x", "path": "/a.mp3" }));
+    let event = PlaybackError { kind: ErrorKind::DecodeFailed, message: "x".into(), path: Some("/a.mp3".into()), deck: None };
+    assert_eq!(serde_json::to_value(event).unwrap(), serde_json::json!({ "kind": "decode_failed", "message": "x", "path": "/a.mp3", "deck": null }));
 }
 
 #[test]
@@ -1189,6 +1215,118 @@ fn render_callback_never_allocates() {
     assert!(audible_buffers > 1_000, "callback never produced audio");
     assert_eq!(allocations, 0, "render callback allocated or freed memory");
     assert_eq!(cpp_events, (0, 0), "stretcher allocated or freed memory in the callback");
+
+    for buffer_frames in [128usize, 512, 1024] {
+        for channels in [1u16, 2, 4] {
+            assert_two_decks_never_allocate(&path, buffer_frames, channels);
+        }
+    }
+}
+
+/// What this thread allocates and frees in `work`: Rust's events, C++ allocations and C++ frees.
+pub(crate) fn memory_events_during(work: impl FnOnce()) -> (usize, usize, usize) {
+    let before = ALLOCATIONS.load(Ordering::SeqCst);
+    COUNTING.with(|c| c.set(true));
+    fourfour_stretch::alloc_count::arm();
+    work();
+    let (allocs, frees) = fourfour_stretch::alloc_count::disarm();
+    COUNTING.with(|c| c.set(false));
+    (ALLOCATIONS.load(Ordering::SeqCst) - before, allocs, frees)
+}
+
+fn assert_two_decks_never_allocate(path: &Path, buffer_frames: usize, channels: u16) {
+    let rig = rig_with(FakeBackend::with_channels(channels));
+    let engine = &rig.engine;
+    let play = |deck: Deck, position_ms: f64| {
+        engine
+            .deck_play(deck, rig.events(), path.to_str().unwrap(), position_ms, Some(12_000), Align::None, None, false)
+            .unwrap();
+    };
+    let mut buf = vec![0.0f32; buffer_frames * channels as usize];
+    let mut events = (0usize, 0usize, 0usize);
+    let mut audible_frames = 0;
+    let mut run = |frames: usize| {
+        // Two decoders refill their rings only every 50 ms, a paced device would give them that time.
+        thread::sleep(Duration::from_millis(12));
+        let (rust, allocs, frees) = memory_events_during(|| {
+            for _ in 0..frames.div_ceil(buffer_frames) {
+                rig.backend.render_into(&mut buf);
+                if is_audible(&buf) {
+                    audible_frames += buffer_frames;
+                }
+            }
+        });
+        events = (events.0 + rust, events.1 + allocs, events.2 + frees);
+    };
+
+    play(Deck::A, 0.0);
+    run(4_096);
+    engine.mixer_set_crossfader(0.0, None);
+    play(Deck::B, 1_000.0);
+    run(1_024);
+    run(9_600);
+    engine.deck_set_tempo(Deck::B, 1.05);
+    engine.mixer_set_filter(Deck::A, -0.7);
+    engine.mixer_set_filter(Deck::B, 0.4);
+    run(9_600);
+    engine.mixer_swap_filters();
+    run(2_400);
+    engine.mixer_swap_filters();
+    run(9_600);
+    engine.mixer_set_crossfader(1.0, Some(150.0));
+    engine.deck_set_key_shift(Deck::A, 2.0);
+    run(9_600);
+    engine.deck_seek(Deck::B, rig.events(), 5_000.0, Align::None).unwrap();
+    engine.mixer_set_filter(Deck::A, 0.0);
+    engine.mixer_set_crossfader(0.2, None);
+    run(1_024);
+    run(9_600);
+    engine.deck_pause(Deck::A).unwrap();
+    engine.mixer_set_master(Deck::B);
+    run(4_800);
+    engine.deck_seek(Deck::B, rig.events(), 11_900.0, Align::None).unwrap();
+    play(Deck::A, 3_000.0);
+    run(1_024);
+    run(9_600);
+
+    let grid = |first_ms: f64, interval_ms: f64| -> Vec<GridBeat> {
+        (0..24).map(|i| GridBeat { time_ms: first_ms + i as f64 * interval_ms, bar_position: i % 4 + 1 }).collect()
+    };
+    let seek = |deck: Deck, position_ms: f64, align: Align| {
+        engine.deck_seek(deck, rig.events(), position_ms, align).unwrap();
+    };
+    engine.deck_set_grid(Deck::A, &grid(100.0, 500.0));
+    engine.deck_set_grid(Deck::B, &grid(350.0, 476.19));
+    engine.mixer_set_master(Deck::A);
+    seek(Deck::A, 1_000.0, Align::None);
+    run(9_600);
+    for (align, interval_ms) in [(Align::Bar, 476.19), (Align::Beat, 500.0), (Align::Bar, 250.0)] {
+        engine.deck_set_grid(Deck::B, &grid(350.0, interval_ms));
+        seek(Deck::B, 2_350.0, align);
+        run(1_024);
+        run(9_600);
+    }
+    for n in 0..32 {
+        engine.deck_set_grid(Deck::B, &grid(350.0 + n as f64, 480.0));
+    }
+    run(9_600);
+    engine.deck_set_grid(Deck::B, &grid(420.0, 500.0));
+    run(9_600);
+    engine.mixer_set_master(Deck::B);
+    run(4_800);
+    engine.deck_set_sync(Deck::A, false);
+    engine.deck_set_grid(Deck::B, &[]);
+    run(4_800);
+    engine.deck_set_sync(Deck::A, true);
+
+    engine.deck_stop(Deck::B).unwrap();
+    engine.mixer_set_crossfader(-1.0, None);
+    run(9_600);
+    engine.deck_stop(Deck::A).unwrap();
+    run(4_800);
+
+    assert!(audible_frames > 40_000, "only {audible_frames} audible frames");
+    assert_eq!(events, (0, 0, 0), "two decks, buffers of {buffer_frames}, {channels} channels");
 }
 
 #[test]
@@ -1264,7 +1402,7 @@ fn latency_load_and_seek_to_first_audio() {
     assert!(seek_median < Duration::from_millis(500), "seek {seek_median:?}");
 }
 
-fn max_step(interleaved: &[f32], channels: usize) -> f32 {
+pub(crate) fn max_step(interleaved: &[f32], channels: usize) -> f32 {
     (channels..interleaved.len())
         .map(|i| (interleaved[i] - interleaved[i - channels]).abs())
         .fold(0.0, f32::max)
@@ -1541,4 +1679,124 @@ fn hot_cue_presses_inside_one_fade_are_coalesced() {
     assert!(window.max_step < 1.5 * cue_tone_step(), "step {}", window.max_step);
     assert!(window.max_bend < 4.0 * cue_tone_bend(), "bend {}", window.max_bend);
     assert!(peak(&heard[heard.len() - 2_400..]) > 0.85, "audio did not come back");
+}
+
+fn two_beats() -> Vec<GridBeat> {
+    vec![GridBeat { time_ms: 350.0, bar_position: 1 }, GridBeat { time_ms: 850.0, bar_position: 2 }]
+}
+
+impl Rig {
+    fn deck_play(&self, path: &Path, grid: Option<Vec<GridBeat>>, fresh: bool) -> u64 {
+        self.engine
+            .deck_play(Deck::A, self.events(), path.to_str().unwrap(), 500.0, Some(2_000), Align::None, grid, fresh)
+            .unwrap()
+    }
+
+    fn has_grid(&self, deck: Deck) -> bool {
+        self.engine.lock().decks[deck.index()].grid.is_some()
+    }
+}
+
+#[test]
+fn every_transport_command_raises_only_its_decks_sequence_number() {
+    let rig = rig();
+    let path = scratch("deck_seq.wav");
+    sine_wav(&path, 48_000, 2, 2, 440.0);
+    let engine = &rig.engine;
+
+    assert_eq!(rig.deck_play(&path, None, true), 1);
+    assert_eq!(engine.deck_seek(Deck::A, rig.events(), 700.4, Align::Bar).unwrap(), 2);
+    assert_eq!(engine.deck_pause(Deck::A).unwrap(), PauseResult { position_ms: 700.4, seq: 3 });
+    assert_eq!(engine.deck_set_position(Deck::A, 300.0).unwrap(), 4);
+    rig.play(&path, 0, Some(2_000)).unwrap();
+    rig.seek(100);
+    assert_eq!(engine.pause().unwrap(), 100);
+    engine.resume(rig.events()).unwrap();
+    engine.set_position(0).unwrap();
+    engine.stop().unwrap();
+    assert_eq!(engine.deck_stop(Deck::A).unwrap(), 11);
+
+    assert_eq!(engine.deck_pause(Deck::B).unwrap(), PauseResult { position_ms: 0.0, seq: 1 });
+    assert_eq!(engine.deck_set_position(Deck::B, 5.0).unwrap(), 2);
+    assert_eq!(engine.deck_stop(Deck::B).unwrap(), 3);
+}
+
+#[test]
+fn settings_go_to_their_deck_and_the_mixer() {
+    let rig = rig();
+    let engine = &rig.engine;
+    engine.deck_set_tempo(Deck::B, 1.05);
+    engine.deck_set_key_shift(Deck::B, 2.0);
+    engine.deck_set_key_lock(Deck::B, false);
+    engine.deck_set_grid(Deck::B, &two_beats());
+    engine.mixer_set_crossfader(3.0, Some(150.0));
+    engine.mixer_set_filter(Deck::A, -0.5);
+    engine.mixer_set_filter(Deck::B, 0.25);
+    engine.mixer_swap_filters();
+    {
+        let inner = engine.lock();
+        assert_eq!(inner.deck(Deck::B).tempo.target().ratio, 1.05f32 as f64);
+        assert_eq!(inner.deck(Deck::A).tempo.target(), TempoParams::new().target(), "deck A was touched");
+        assert_eq!(inner.mixer.crossfader(), (1.0, 150.0));
+        assert_eq!(DECKS.map(|deck| inner.mixer.filter(deck)), [0.25, -0.5]);
+    }
+    assert!(rig.has_grid(Deck::B) && !rig.has_grid(Deck::A));
+    engine.deck_stop(Deck::B).unwrap();
+    assert!(!rig.has_grid(Deck::B));
+    let after_stop = engine.lock().deck(Deck::B).tempo.target();
+    assert_eq!((after_stop.ratio, after_stop.semitones, after_stop.key_lock), (1.0, 0.0, false));
+}
+
+#[test]
+fn a_grid_stays_with_its_track_and_fresh_resets_the_tempo() {
+    let rig = rig();
+    let first = scratch("deck_grid_1.wav");
+    let second = scratch("deck_grid_2.wav");
+    sine_wav(&first, 48_000, 2, 2, 440.0);
+    sine_wav(&second, 48_000, 2, 2, 440.0);
+    let ratio = || rig.engine.lock().tempo.target().ratio;
+
+    rig.deck_play(&first, Some(two_beats()), false);
+    assert!(rig.has_grid(Deck::A));
+    rig.engine.set_tempo(1.25);
+    rig.deck_play(&first, None, false);
+    assert!(rig.has_grid(Deck::A), "a restart dropped the grid");
+    assert_eq!(ratio(), 1.25);
+    rig.deck_play(&second, None, true);
+    assert!(!rig.has_grid(Deck::A), "the last track's grid stayed");
+    assert_eq!(ratio(), 1.0);
+    rig.deck_play(&second, Some(two_beats()), false);
+    rig.deck_play(&second, Some(Vec::new()), false);
+    assert!(!rig.has_grid(Deck::A), "an empty grid is no grid");
+}
+
+#[test]
+fn ticks_carry_both_decks_and_the_master() {
+    let rig = rig();
+    let path = scratch("deck_tick.wav");
+    sine_wav(&path, 48_000, 2, 2, 440.0);
+    rig.engine.set_tempo(1.25);
+    let seq = rig.deck_play(&path, None, false);
+    let next_tick = || {
+        let seen = rig.events.tick_count();
+        assert!(wait_until(Duration::from_secs(2), || {
+            rig.backend.pump(4, Duration::from_micros(200));
+            rig.events.tick_count() > seen + 1
+        }));
+        rig.events.ticks.lock().unwrap().last().unwrap().clone()
+    };
+
+    let tick = next_tick();
+    assert_eq!(tick.master, Deck::A);
+    let a = &tick.decks.a;
+    assert_eq!((a.seq, a.loaded, a.playing, a.sync), (seq, true, true, SyncState::Off));
+    assert_eq!((a.position_ms as u64, a.duration_ms), (tick.position_ms, tick.duration_ms));
+    assert_eq!((a.tempo_ratio, a.base_ratio), (tick.tempo_ratio, 1.25));
+    assert_eq!(tick.decks.b, DeckTick::unloaded(0, SyncState::Free));
+
+    rig.engine.mixer_set_master(Deck::B);
+    let tick = next_tick();
+    assert_eq!((tick.master, tick.decks.a.sync, tick.decks.b.sync), (Deck::B, SyncState::Free, SyncState::Off));
+    rig.engine.deck_set_sync(Deck::A, false);
+    assert_eq!(next_tick().decks.a.sync, SyncState::Off);
 }

@@ -1,5 +1,5 @@
 import type { CDPSession, Locator, Page } from '@playwright/test';
-import { expect, loadByDoubleClick, rowByTitle, test, type Smoke } from './app.ts';
+import { deckField, expect, loadByDoubleClick, rowByTitle, test, type Smoke } from './app.ts';
 import { loadFactor } from './load-factor.ts';
 import type { SmokeWindow } from './tauri-mock.ts';
 
@@ -98,9 +98,9 @@ async function openAndCloseSettings(page: Page) {
 
 async function expandAndCollapsePlayer(page: Page) {
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp .waveform-display__zoom')).toBeVisible();
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.ff-xp')).toHaveCount(0);
+  await expect(page.locator('.ff-tp')).toHaveCount(0);
 }
 
 const title = CDP_COUNTERS
@@ -161,7 +161,7 @@ interface PinningScenario {
 const expandPlayer = async (page: Page) => {
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
 };
 
 const press = async (page: Page, locator: Locator) => {
@@ -271,34 +271,34 @@ const pinning: Record<string, PinningScenario> = {
       await press(page, page.locator('.ff-player-compact__cue-btn'));
       await page.locator('.ff-player-compact__play-btn').click();
       await page.locator('.ff-player-compact__expand-btn').click();
-      await expect(page.locator('.ff-xp')).toBeVisible();
+      await expect(page.locator('.ff-tp')).toBeVisible();
       await expect(page.locator('.ff-player-compact__expand-btn')).toHaveCount(0);
     },
   },
   'expanded player cue pressed, tempo field edited, then collapsed': {
     run: async ({ page }) => {
       await expandPlayer(page);
-      await press(page, page.locator('.ff-xp__cue-btn'));
-      await page.locator('.ff-ptempo--xp .ff-tfield__value').nth(1).click();
+      await press(page, page.locator('[data-drop-deck="a"] .ff-dside__cue'));
+      await deckField(page, 'a', 'BPM').click();
       await expect(page.locator('.ff-tfield__input')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.locator('.ff-tfield__input')).toHaveCount(0);
       await page.keyboard.press('Escape');
-      await expect(page.locator('.ff-xp')).toHaveCount(0);
+      await expect(page.locator('.ff-tp')).toHaveCount(0);
     },
   },
   'hot cue editor typed in, then collapsed': {
     run: async ({ page }) => {
       await expandPlayer(page);
       await page.keyboard.press('Shift+C');
-      await page.locator('.ff-xp__pad--set').first().click({ button: 'right' });
+      await page.locator('[data-drop-deck="a"] [data-pad]').first().click({ button: 'right' });
       const name = page.locator('.ff-cue-editor__name');
       await expect(name).toBeVisible();
       await name.fill('Drop');
       await name.press('Enter');
       await expect(name).toHaveCount(0);
       await page.keyboard.press('Escape');
-      await expect(page.locator('.ff-xp')).toHaveCount(0);
+      await expect(page.locator('.ff-tp')).toHaveCount(0);
     },
   },
   'inspector fields edited, then the selection changes': {

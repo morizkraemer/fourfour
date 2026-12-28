@@ -1,0 +1,39 @@
+{
+  "tick": {
+    "position_ms": 61500,
+    "duration_ms": 240000,
+    "playing": true,
+    "level_left": 0.5,
+    "level_right": 0.25,
+    "tempo_ratio": 1.03125,
+    "decks": {
+      "a": {
+        "seq": 7,
+        "loaded": true,
+        "position_ms": 61500.25,
+        "duration_ms": 240000,
+        "playing": true,
+        "tempo_ratio": 1.03125,
+        "base_ratio": 1.03125,
+        "sync": "off",
+        "phase_error_ms": 0.0
+      },
+      "b": {
+        "seq": 3,
+        "loaded": true,
+        "position_ms": 90000.5,
+        "duration_ms": 300000,
+        "playing": true,
+        "tempo_ratio": 0.984375,
+        "base_ratio": 0.96875,
+        "sync": "locked",
+        "phase_error_ms": -1.5
+      }
+    },
+    "master": "a"
+  },
+  "pause": {
+    "position_ms": 61500.25,
+    "seq": 8
+  }
+}

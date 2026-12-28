@@ -1,0 +1,164 @@
+[
+  {
+    "command": "deck_play",
+    "args": {
+      "deck": "a",
+      "path": "/music/one.wav",
+      "positionMs": 0,
+      "durationMs": null,
+      "align": "none",
+      "grid": null,
+      "fresh": false
+    }
+  },
+  {
+    "command": "deck_play",
+    "args": {
+      "deck": "b",
+      "path": "/music/two.wav",
+      "positionMs": 1234.5,
+      "durationMs": 240000,
+      "align": "bar",
+      "grid": [
+        {
+          "time_ms": 350,
+          "bar_position": 1
+        },
+        {
+          "time_ms": 850,
+          "bar_position": 2
+        }
+      ],
+      "fresh": true
+    }
+  },
+  {
+    "command": "deck_play",
+    "args": {
+      "deck": "b",
+      "path": "/music/two.wav",
+      "positionMs": 0,
+      "durationMs": null,
+      "align": "beat",
+      "grid": null,
+      "fresh": false
+    }
+  },
+  {
+    "command": "deck_pause",
+    "args": {
+      "deck": "a"
+    }
+  },
+  {
+    "command": "deck_seek",
+    "args": {
+      "deck": "a",
+      "positionMs": 250.25,
+      "align": "none"
+    }
+  },
+  {
+    "command": "deck_seek",
+    "args": {
+      "deck": "b",
+      "positionMs": 0,
+      "align": "beat"
+    }
+  },
+  {
+    "command": "deck_set_position",
+    "args": {
+      "deck": "a",
+      "positionMs": 10.5
+    }
+  },
+  {
+    "command": "deck_stop",
+    "args": {
+      "deck": "b"
+    }
+  },
+  {
+    "command": "deck_set_grid",
+    "args": {
+      "deck": "a",
+      "beats": [
+        {
+          "time_ms": 350,
+          "bar_position": 1
+        },
+        {
+          "time_ms": 850,
+          "bar_position": 2
+        }
+      ]
+    }
+  },
+  {
+    "command": "deck_set_grid",
+    "args": {
+      "deck": "b",
+      "beats": []
+    }
+  },
+  {
+    "command": "deck_set_tempo",
+    "args": {
+      "deck": "a",
+      "ratio": 1.05
+    }
+  },
+  {
+    "command": "deck_set_key_shift",
+    "args": {
+      "deck": "b",
+      "semitones": -2
+    }
+  },
+  {
+    "command": "deck_set_key_lock",
+    "args": {
+      "deck": "a",
+      "on": false
+    }
+  },
+  {
+    "command": "deck_set_sync",
+    "args": {
+      "deck": "b",
+      "on": true
+    }
+  },
+  {
+    "command": "mixer_set_master",
+    "args": {
+      "deck": "b"
+    }
+  },
+  {
+    "command": "mixer_set_crossfader",
+    "args": {
+      "value": 0,
+      "rampMs": null
+    }
+  },
+  {
+    "command": "mixer_set_crossfader",
+    "args": {
+      "value": -0.5,
+      "rampMs": 150
+    }
+  },
+  {
+    "command": "mixer_set_filter",
+    "args": {
+      "deck": "a",
+      "value": 0.75
+    }
+  },
+  {
+    "command": "mixer_swap_filters",
+    "args": {}
+  }
+]

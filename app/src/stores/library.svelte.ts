@@ -1907,9 +1907,19 @@ export async function importDroppedTracks(paths: string[]): Promise<{ outcome: I
 }
 
 /** Delete tracks from library */
+async function clearRemovedFromDecks(ids: number[]) {
+  const [{ ejectRemovedTracks }, { dropBpmEdits }] = await Promise.all([
+    import('./decks.svelte.ts'),
+    import('./track-edits.svelte.ts'),
+  ]);
+  ids.forEach(dropBpmEdits);
+  await ejectRemovedTracks(ids);
+}
+
 export async function removeTracks(ids: number[]) {
   try {
     await tauriRemoveTracks(ids);
+    await clearRemovedFromDecks(ids);
     const gone = new Set(ids);
     library.playlists.forEach(pl => {
       pl.track_ids = rawIds(pl.track_ids.filter(tid => !gone.has(tid)));

@@ -61,7 +61,7 @@ Placement: **in the cpal callback, after the ring, not in the decode thread.** T
 - KEY field: shows the effective key (reuse `keyColor`; +1 semitone = +7 steps on the Camelot wheel), chip `+2 st`, range -12..+12, integer steps, double-click resets. With lock off the effective key follows tempo (dim chip, e.g. `+0.7 st`).
 - `MT` (Master Tempo) toggle next to the tempo field, default on.
 - A small reset glyph shows only when tempo or shift is off identity (one click clears both).
-- Metadata vs playback: the **inspector** keeps editing analysed BPM/key, labelled "Analysed BPM / Key" with the existing lock icon for user-set values. The **player** stops writing metadata (drop `commitTrackBpm/Key` from `Player.svelte` and `ExpandedPlayer.svelte`). Player fields get the accent tint only while off identity, so "not the track's own value" is visible at a glance. One explicit right-click item on the player BPM, "Set analysed BPM to current", is the only bridge back to metadata.
+- Metadata vs playback: the **inspector** keeps editing analysed BPM/key, labelled "Analysed BPM / Key" with the existing lock icon for user-set values. The **player** stops writing metadata (drop `commitTrackBpm/Key` from `Player.svelte` and `ExpandedPlayer.svelte`, which the two-deck `TransitionPlayer.svelte` replaced in 2026-12). Player fields get the accent tint only while off identity, so "not the track's own value" is visible at a glance. One explicit right-click item on the player BPM, "Set analysed BPM to current", is the only bridge back to metadata.
 - State: `player.tempo` ({ ratio, keyShift, keyLock, range }) in `player.svelte.ts`, pushed to the engine on change and on track load.
 
 ## 5. Slices

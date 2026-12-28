@@ -2,9 +2,9 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 
 /**
- * Frame cost of the expanded player's scrolling waveform while playing (mock transport).
+ * Frame cost of the big player's scrolling waveform while playing (mock transport).
  *
- *   PW_DIR=<dir with playwright> node perf/wave-frame-cost.mjs [base url] [seconds] [zoomInClicks] [cpuThrottle]
+ *   PW_DIR=<dir with playwright> node perf/wave-frame-cost.mjs [base url] [seconds] [zoomInSteps] [cpuThrottle]
  *
  * Every animation frame is timed from its rAF timestamp to the end of the task (next frame's start is not used):
  * `work` is the main-thread time spent in the frame callbacks, `gap` the time between two frames. Frames whose gap is
@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process';
  * ANALYZE=1 re-analyses the playing track (and the next rows) through the mock staged run during the measurement, so
  * the store sees the same start / partial / progress sequence as a real prioritised analysis.
  * ANALYZING_STATE=1 holds the store in its analysing state (spinners, analysing rows) without any events.
+ * DECKS=2 plays a second track on deck B.
  * BUSY=<n> runs n spinning processes (the analysis threads) at nice BUSY_NICE (default 0) during the measurement.
  */
 const require = createRequire(`${process.env.PW_DIR}/`);
@@ -70,6 +71,8 @@ await page.addInitScript(() => {
 await page.goto(`${base}?mock=${process.env.MOCK ?? 2000}`, { waitUntil: 'load' });
 await page.waitForSelector('[data-track-row]', { timeout: 120000 });
 await page.waitForTimeout(1000);
+// The mock offers to set up a stick on launch.
+if (await page.locator('.ff-dialog-backdrop').count()) await page.keyboard.press('Escape');
 await page.evaluate(() => {
   document.querySelectorAll('[data-track-row]')[13].dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
 });
@@ -79,8 +82,16 @@ if ((await page.locator('.ff-player-compact__play-btn').getAttribute('aria-label
 }
 await page.locator('.ff-player-compact__expand-btn').click();
 await page.waitForTimeout(800);
+if (process.env.DECKS === '2') {
+  await page.keyboard.press('h');
+  await page.locator('[data-track-row]').nth(9).dblclick();
+  await page.locator('[data-drop-deck="b"] .ff-dside__play[aria-label="Pause deck B"]').waitFor();
+  await page.keyboard.press('h');
+  await page.waitForTimeout(1500);
+}
 for (let i = 0; i < Number(zoomInArg); i++) {
-  await page.locator('[aria-label="Zoom in"]').click();
+  await page.locator('[data-drop-deck="a"] [data-wave="zoom"]').hover();
+  await page.mouse.wheel(0, -200);
   await page.waitForTimeout(100);
 }
 if (Number(throttleArg) > 1) await client.send('Emulation.setCPUThrottlingRate', { rate: Number(throttleArg) });

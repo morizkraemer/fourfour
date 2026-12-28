@@ -109,7 +109,7 @@
   function yieldsToFocusedControl(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === 'Tab') return isKeyboardFocused(e.target);
-    if (e.key === ' ') return isKeyboardFocused(e.target) && !e.target.closest('[role="listbox"], [data-wave-slider]');
+    if (e.key === ' ') return isKeyboardFocused(e.target) && !e.target.closest('[role="listbox"], [role="slider"]');
     return false;
   }
 

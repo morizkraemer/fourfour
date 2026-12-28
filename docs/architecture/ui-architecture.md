@@ -260,3 +260,39 @@ Recommended: Lazy load with an LRU cache of ~50 waveforms in memory.
 | WebGL/WebGPU | Not needed (revisit only for spectrogram) | Confirmed |
 | State management | Zustand (React) or built-in (Svelte) | Depends on framework |
 | List virtualization | @tanstack/virtual (React) or svelte-virtual-list | Depends on framework |
+
+---
+
+## 6. Two decks: the stores (2026-12)
+
+The player has two decks and one mixer. The Rust engine owns the sound and the clock; the stores own what is loaded and
+what the controls show. All in `app/src/stores/`:
+
+| File | What it holds |
+|---|---|
+| `deck-registry.svelte.ts` | which decks there are, the types, the shared `mixer` state (Master, crossfader, armed hotswap). Talks to no backend, so any store may import it |
+| `deck.svelte.ts` | `createDeck(id)`: track, transport, CUE, filter, sync and grid edits of one deck |
+| `decks.svelte.ts` | makes the two decks and holds the rules between them: load target, hotswap, eject, removed and re-analysed tracks |
+| `mixer.svelte.ts` | commands for the crossfader, the Master and the filter swap |
+| `tempo.svelte.ts` | played tempo and key per deck |
+| `transport.svelte.ts` | the one subscription to `playback-tick` and `playback-error`, handed to the decks |
+| `player.svelte.ts` | the player as one thing: the Master deck, for everything that needs only "the player" (small strip, shortcuts, status bar) |
+| `playhead-deck.ts`, `inspector-seek.ts` | the deck that holds a given track, for cues, inspector and mini waveforms |
+
+- **Commands** go through `services/playback.svelte.ts`, one wrapper per `deck_*` and `mixer_*` command. Without Tauri the
+  same wrappers drive a small mock of two decks.
+- **Sequence numbers**: play, pause, seek, set position and stop return the deck's new number, and each tick carries the
+  number it was made under. A tick older than the last command is ignored for that deck, so a playhead never falls back.
+  Commands whose answer is still out (`lib/commandSequence.ts`) hold ticks off too.
+- **Shown BPM** is the stored BPM at the playhead times `base_ratio`. The app predicts it for a locked follower
+  (`lib/followTempo.ts`) until the engine's tick says so, which avoids a flicker after a click.
+- **Grids**: an edit goes to the engine at once and to the library after a short pause. The same track on both decks gets
+  the edit twice in the engine, once in the library. A load brings the grid along with `deck_play`; a silent load sends it
+  alone.
+- **Landing point** of a hotswap: `lib/landing.ts`, a pure function of overview, beats and length.
+- **UI**: `modules/TransitionPlayer.svelte` and `modules/transition/`; behaviour in `docs/ui/player-strip.md`.
+
+Tests: `decks-*.test.ts` against recorded commands, `decks-mock-engine.test.ts` on the mock, `real-engine.test.ts` on the
+Rust engine (by hand), and `app/smoke/transition*.spec.ts` in a browser. The shape of the tick and of every command is
+pinned by `services/fixtures/deck-tick.json` (written by Rust) and `deck-commands.json` (written by the app); each side
+tests against the other's file.

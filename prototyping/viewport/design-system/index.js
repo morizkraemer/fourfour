@@ -8,6 +8,7 @@ import './base.css';
 
 // Utils
 export * from './utils/dom.js';
+export { filterCutoffHz, filterLabel } from './utils/filter.js';
 
 // Components
 export { createIcon, ICON_NAMES } from './components/icon.js';

@@ -9,7 +9,16 @@
     Waveform data is BandColumns ({low, mid, high}, 0..1 per column, see
     waveform-bands.js). It is pushed via setData only when the track or its
     waveform changes (setData resets zoom); the playhead follows every tick.
+
+    For two decks on screen (defaults: none of it):
+      overview={false}  expanded without the overview bar; without bands an empty lane with the given beats.
+                        Read once, when the component is created, like timeLabels.
+      rate              tempo the track plays at (1 = as recorded), without momentary sync corrections.
+      visibleMs         fixed span of the zoom view in wall-clock ms, the same value on both decks keeps them in step.
+                        onVisibleMsChange(ms) reports wheel and button zooms.
+      timeLabels, viewport   for a compact strip as the overview of such a lane: { startFrac, endFrac } is the lane's span.
   */
+  import { untrack } from 'svelte';
   import WaveformDisplay from '../waveform-display.js';
   import Waveform from './Waveform.svelte';
 
@@ -33,6 +42,12 @@
     onSeek = undefined,
     onCueMove = undefined,
     cueSnap = null,
+    overview = true,
+    rate = 1,
+    visibleMs = null,
+    onVisibleMsChange = undefined,
+    timeLabels = true,
+    viewport = null,
   } = $props();
 
   let placeholderWidth = $state(0);
@@ -62,11 +77,17 @@
   export function zoomOut() { display?.zoomOut(); }
   export function resetZoom() { display?.resetZoom(); }
   export function msPerPixel() { return display?.msPerPixel() ?? 0; }
+  export function getVisibleMs() { return display?.getVisibleMs() ?? null; }
   export function msPerSample() { return display?.msPerSample(); }
 
   $effect(() => {
     if (!container) return;
-    display = new WaveformDisplay(container, { mode, onSeek, onCueMove, paint: 'frame' });
+    // Only `mode` builds a new display: the effects below keep the rest current, but they do not re-run for a new one.
+    display = new WaveformDisplay(container, { mode, paint: 'frame', ...untrack(() => ({ onSeek, onCueMove, overview, timeLabels, viewport, onVisibleMsChange })) });
+    untrack(() => {
+      display.setCueSnap(cueSnap);
+      display.setVisibleMs(visibleMs);
+    });
     lastDataKey = null;
     return () => {
       display?.destroy();
@@ -84,6 +105,18 @@
 
   $effect(() => {
     display?.setCueSnap(cueSnap);
+  });
+
+  $effect(() => {
+    if (display) display.onVisibleMsChange = onVisibleMsChange;
+  });
+
+  $effect(() => {
+    display?.setVisibleMs(visibleMs);
+  });
+
+  $effect(() => {
+    display?.setViewportBox(viewport);
   });
 
   $effect(() => {
@@ -116,16 +149,18 @@
   });
 
   $effect(() => {
-    display?.setTransport(playing, progress);
+    display?.setTransport(playing, progress, rate);
   });
 </script>
 
 <div class="ff-waveform-view" bind:this={container}>
   {#if mode === 'expanded' && !bands && emptyLabel}
     <div class="ff-waveform-view__empty" class:ff-waveform-view__empty--analyzing={analyzing}>
-      <div class="ff-waveform-view__empty-strip" bind:clientWidth={placeholderWidth} bind:clientHeight={placeholderHeight}>
-        <Waveform width={placeholderWidth || 300} height={placeholderHeight || 48} variant="strip" look="bands" animating={analyzing} />
-      </div>
+      {#if overview}
+        <div class="ff-waveform-view__empty-strip" bind:clientWidth={placeholderWidth} bind:clientHeight={placeholderHeight}>
+          <Waveform width={placeholderWidth || 300} height={placeholderHeight || 48} variant="strip" look="bands" animating={analyzing} />
+        </div>
+      {/if}
       <div class="ff-waveform-view__empty-body">
         <span class="ff-waveform-view__empty-line"></span>
         <span class="ff-waveform-view__empty-label">{emptyLabel}</span>

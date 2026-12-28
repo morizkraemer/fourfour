@@ -13,9 +13,9 @@
     { key: 'tag', label: '', width: 16, align: 'right' },
   ];
 
-  const SPECIAL_KEYS = new Set(['tag', 'fav', 'wave', 'cover', 'key', 'rating', 'color']);
+  const SPECIAL_KEYS = new Set(['tag', 'fav', 'wave', 'cover', 'key', 'rating', 'color', 'index']);
   const DASH_KEYS = new Set(['album', 'genre', 'year']);
-  const TEXT_KINDS = new Set(['text', 'dash', 'key']);
+  const TEXT_KINDS = new Set(['text', 'dash', 'key', 'index']);
   const LIVE_DURING_HOLD = new Set(['title', 'artist']);
 
   function buildPlan(columns) {
@@ -60,6 +60,8 @@
   // Track list row (Svelte port of track-row.js). Cells are driven by a `columns`
   // array so a ColumnHeader built from the same array stays aligned.
   //   track: { index, title, artist, label, bpm, key, time, tag, fav, cover, bands, peaks }
+  //     deckMark: null | { label: 'A' | 'B', target?: boolean }   the deck the track is on, in place of the number
+  //              (white on the deck that takes the next load)
   //     tag: null | { type:'color', color } | { type:'digit', value, color }
   //   state: 'rest' | 'hover' | 'selected' | 'analyzing' | 'drag'
   import './track-row.css';
@@ -189,6 +191,12 @@
     {:else if cell.kind === 'dash'}
       <div class={cell.cls} data-col-key={col.key}>
         <span class="ff-trow__text">{cells[col.key] ?? '—'}</span>
+      </div>
+    {:else if cell.kind === 'index' && cells.deckMark}
+      <div class={cell.cls} data-col-key={col.key}>
+        <span
+          class="ff-trow__deck{cells.deckMark.target ? ' ff-trow__deck--target' : ''}"
+          title={cells.deckMark.target ? `Loaded in deck ${cells.deckMark.label}, which takes the next track you load` : `Loaded in deck ${cells.deckMark.label}`}>{cells.deckMark.label}</span>
       </div>
     {:else}
       <div class={cell.cls} data-col-key={col.key}>

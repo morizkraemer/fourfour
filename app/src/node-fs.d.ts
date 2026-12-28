@@ -24,3 +24,15 @@ declare module 'node:perf_hooks' {
     observe(options: { entryTypes: string[] }): void;
   }
 }
+
+declare module 'node:child_process' {
+  export interface ChildProcess {
+    stdin: { write(data: string): void; end(): void } | null;
+    stdout: object | null;
+  }
+  export function spawn(command: string, args: string[], options: { stdio: string[] }): ChildProcess;
+}
+
+declare module 'node:readline' {
+  export function createInterface(options: { input: object }): { on(event: 'line', listener: (line: string) => void): void };
+}

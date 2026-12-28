@@ -5,12 +5,11 @@
     selectedTrack,
   } from '../stores/selection.svelte.ts';
   import { ensureTrackPeaksLoaded, isTrackAnalyzing, revealFile } from '../stores/library.svelte.ts';
-  import { player } from '../stores/player.svelte.ts';
+  import { deckHolding } from '../stores/decks.svelte.ts';
   import { getAnalysisData } from '../services/tauri.svelte.ts';
   import { stripBandsFromAnalysis } from '../services/waveform-bands.ts';
   import { cuesOf } from '../stores/cues.svelte.ts';
   import {
-    addMemoryCueAtPlayhead,
     deleteCue,
     recolorCue,
     renameCue,
@@ -19,7 +18,7 @@
   import { CUE_PALETTE, cueChip, cueMarkers } from '../lib/cues.ts';
   import { buildRevealItem } from '../menus/context-menus.ts';
   import { seekTrackToMs, seekTrackToProgress } from '../stores/inspector-seek.ts';
-  import { jumpToInspectorCue, pressInspectorPad } from '../stores/inspector-pads.ts';
+  import { addInspectorMemoryCue, jumpToInspectorCue, pressInspectorPad } from '../stores/inspector-pads.ts';
   import { altKey } from '../stores/alt-key.svelte.ts';
   import { closeDetailPane } from '../stores/ui.svelte.ts';
   import { commitTrackBpm, commitTrackFields, commitTrackKey, releaseTrackEdits, stepTrackBpm } from '../stores/track-edits.svelte.ts';
@@ -30,7 +29,7 @@
   );
 
   let track = $derived(selectedTrack());
-  let trackIsLoaded = $derived(!!track && player.track?.id === track.id);
+  let trackIsLoaded = $derived(deckHolding(track?.id) !== null);
 
   let cueChips = $derived(cuesOf(track?.id).map(cueChip));
 
@@ -113,7 +112,7 @@
       canSetCues={trackIsLoaded}
       canJumpToCues
       onClose={closeDetailPane}
-      onCueAdd={addMemoryCueAtPlayhead}
+      onCueAdd={() => addInspectorMemoryCue(track)}
       onPadPress={(slot, _chip, altHeld) => pressInspectorPad(track, slot, altHeld)}
       altHeld={altKey.held}
       onCueJump={(chip) => jumpToInspectorCue(track, chip)}

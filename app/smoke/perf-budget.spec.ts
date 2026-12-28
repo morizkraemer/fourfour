@@ -404,9 +404,9 @@ test.describe('r152 budget', () => {
       const marks = await page.evaluate(() => performance.getEntriesByName('ff:player-ready').length);
       steps.push(await measured(page, cdp, 'track double click to player ready', () => page.locator('[data-track-row]').nth(6).dblclick(), `performance.getEntriesByName('ff:player-ready').length > __before`, marks));
       await page.waitForTimeout(1500);
-      steps.push(await measured(page, cdp, 'expand big player', () => page.locator('.ff-player-compact__expand-btn').click(), `!!document.querySelector('.ff-xp .waveform-display__zoom')`));
+      steps.push(await measured(page, cdp, 'expand big player', () => page.locator('.ff-player-compact__expand-btn').click(), `!!document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')`));
       await page.waitForTimeout(1500);
-      await page.locator('.ff-xp__collapse').click();
+      await page.locator('.ff-mixer__small').click();
       await page.waitForTimeout(500);
       steps.push(await measured(page, cdp, 'analysis panel (activity menu)', () => page.locator('[data-library-status]').click(), `!!document.querySelector('[data-library-activity-menu]')`));
       await page.keyboard.press('Escape');

@@ -1,4 +1,4 @@
-import { mount } from 'svelte';
+import { mount, unmount } from 'svelte';
 
 /**
  * Mount a Svelte component into a layout-neutral host node and return it.
@@ -12,6 +12,10 @@ import { mount } from 'svelte';
 export function host(Component, props = {}) {
   const target = document.createElement('div');
   target.style.display = 'contents';
-  mount(Component, { target, props });
+  const component = mount(Component, { target, props });
+  target.addEventListener('viewport:dispose', (event) => {
+    event.preventDefault();
+    unmount(component);
+  });
   return target;
 }

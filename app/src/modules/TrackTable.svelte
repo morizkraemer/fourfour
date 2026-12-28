@@ -31,7 +31,9 @@
   import { moveSelectedByOne } from '../lib/playlistReorder.ts';
   import { commitTrackRating } from '../stores/track-edits.svelte.ts';
   import { selection, select, toggle, selectRange, setSelection, clear } from '../stores/selection.svelte.ts';
-  import { player, play, queuePlayAfterLoad, playFromStart, loadPlayerTrack, loadTrackAt } from '../stores/player.svelte.ts';
+  import { queuePlayAfterLoad, loadPlayerTrack, loadTrackAt } from '../stores/player.svelte.ts';
+  import { deckHolding, decks, hotswapSelectionChanged, loadTarget, loadToDeck, mixer } from '../stores/decks.svelte.ts';
+  import { isPlainSelection } from '../lib/plainSelection.ts';
   import { firstDroppedTrack } from '../lib/playerDrop.ts';
   import { ui } from '../stores/ui.svelte.ts';
   import LibraryRecoveryPanel from './LibraryRecoveryPanel.svelte';
@@ -407,6 +409,13 @@
     detailPrefetcher.request([currentTracks[rowIndex], currentTracks[rowIndex + 1], currentTracks[rowIndex + 2]].filter(Boolean).map((t) => t.id));
   }
 
+  let pressWasDrag = false;
+
+  /** `event`: the click or key that moved the selection onto one row; none for a selection hotswap does not follow. */
+  function tellHotswap(track = null, event = null) {
+    hotswapSelectionChanged(track, { plain: !isUsbView && event !== null && isPlainSelection(event) });
+  }
+
   function handleRowClick(track, event, rowIndex) {
     if (suppressRowClick) {
       suppressRowClick = false;
@@ -424,6 +433,8 @@
       lastSelectedId = track.id;
       prefetchNeighbours(rowIndex);
     }
+    const picksRow = !pressWasDrag && !event.target.closest?.('[data-wave-seek]');
+    tellHotswap(track, picksRow ? event : null);
   }
 
   function handleRowDblClick(track, event) {
@@ -435,10 +446,12 @@
     if (dragging || isUsbView) return;
     select(track.id);
     lastSelectedId = track.id;
-    if (player.track?.id === track.id && !player.loading && fromWave) {
-      if (!player.playing) void play();
-    } else if (player.track?.id === track.id && !player.loading) {
-      void playFromStart();
+    const deck = decks[(fromWave && deckHolding(track.id)) || loadTarget()];
+    const loaded = deck.state.track?.id === track.id && !deck.state.loading;
+    if (loaded && fromWave) {
+      if (!deck.state.playing) void deck.play();
+    } else if (loaded && !mixer.hotswap) {
+      void deck.playFromStart();
     } else {
       queuePlayAfterLoad();
       void loadPlayerTrack(track);
@@ -474,6 +487,7 @@
       lastSelectedId = track.id;
       prefetchNeighbours(index);
     }
+    tellHotswap(track, event);
     revealRow(index);
   }
 
@@ -518,6 +532,7 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       setSelection(currentTracks.map((t) => t.id));
+      tellHotswap();
       return;
     }
     if (e.ctrlKey || e.metaKey) return;
@@ -530,7 +545,10 @@
       openTrack(currentTracks[stored], false);
     } else if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && stored >= 0) {
       e.preventDefault();
-      if (!selection.ids.has(currentTracks[stored].id)) select(currentTracks[stored].id);
+      if (!selection.ids.has(currentTracks[stored].id)) {
+        select(currentTracks[stored].id);
+        tellHotswap();
+      }
       openRowMenuAtCursor(stored);
     }
   }
@@ -572,6 +590,7 @@
       if (!moved && (Math.abs(ev.clientX - startX) > 4 || Math.abs(ev.clientY - startY) > 4)) {
         moved = true;
         marqueeActive = true;
+        tellHotswap();
       }
       if (!moved) return;
       ev.preventDefault();
@@ -592,6 +611,7 @@
         suppressRowClick = true;
       } else if (!(e.metaKey || e.ctrlKey || e.shiftKey)) {
         clear();
+        tellHotswap();
       }
       marqueeActive = false;
     }
@@ -606,6 +626,18 @@
     return 'rest';
   }
 
+  let trackOnA = $derived(decks.a.state.track?.id);
+  let trackOnB = $derived(decks.b.state.track?.id);
+  /** The deck the next load replaces; none while B is empty and hotswap off, when there is nothing to choose. */
+  let markedTarget = $derived(trackOnB !== undefined || mixer.hotswap ? loadTarget() : null);
+
+  /** The row as it is, or for a track on a deck the same row with that deck's letter. */
+  function withDeckMark(track) {
+    if (track.id !== trackOnA && track.id !== trackOnB) return track;
+    const deck = deckHolding(track.id);
+    return Object.create(track, { deckMark: { value: { label: deck.toUpperCase(), target: deck === markedTarget } } });
+  }
+
   function dragTrackIds(track) {
     if (selection.ids.has(track.id) && selection.ids.size > 0) {
       return [...selection.ids];
@@ -613,11 +645,15 @@
     return [track.id];
   }
 
+  let ghostCover = $derived.by(() => {
+    if (dnd.kind !== 'tracks' || dnd.trackIds.length !== 1) return '';
+    const t = library.tracks.find(tr => tr.id === dnd.trackIds[0]);
+    return t ? artwork.get(t.id, t.raw?.has_artwork) : '';
+  });
+
   function ghostLabelFor(ids) {
     if (ids.length > 1) return `${ids.length} tracks`;
-    const t = library.tracks.find(tr => tr.id === ids[0]);
-    if (!t) return '1 track';
-    return `${t.artist} — ${t.title}`;
+    return library.tracks.find(tr => tr.id === ids[0])?.title || '1 track';
   }
 
   function dropLineTopForIndex(index) {
@@ -634,11 +670,14 @@
   });
 
   function onRowPointerDown(e, track, index) {
+    pressWasDrag = false;
     if (isUsbView || e.button !== 0) return;
     detailPrefetcher.now(track.id);
     const target = e.target;
     if (target.closest?.('.ff-colh__resize-handle') || target.closest?.('[data-wave-seek]') || target.closest?.('[data-rate]')) return;
     e.preventDefault();
+    // The prevented press moves no focus, and hotswap picks go on with the arrow keys from the clicked row.
+    tableBodyEl?.focus({ preventScroll: true });
 
     const rowEl = e.currentTarget;
     const scrollEl = rowEl?.closest('.ff-table__scroll');
@@ -724,6 +763,7 @@
         rowEl.releasePointerCapture(e.pointerId);
       }
       if (!moved) return;
+      pressWasDrag = true;
 
       const dropNewPlaylist = dnd.dropNewPlaylist;
       const dropPlId = dnd.dropPlaylistId;
@@ -734,9 +774,9 @@
       const cardStickPath = dnd.dropStickPath;
       const ribbonDrop = dnd.dropRibbon;
 
-      if (dnd.dropPlayer) {
+      if (dnd.dropPlayer || dnd.dropDeck) {
         const dropped = firstDroppedTrack(ids, library.tracks);
-        if (dropped) void loadPlayerTrack(dropped);
+        if (dropped) void (dnd.dropDeck ? loadToDeck(dnd.dropDeck, dropped) : loadPlayerTrack(dropped));
         dragging = false;
         dropLineTop = null;
         endDrag();
@@ -969,8 +1009,9 @@
         aria-activedescendant={cursorIndex >= firstRow && cursorIndex < endRow && !booting ? rowId(cursorIndex) : undefined}
         data-pointer-focus={pointerFocus ? '' : undefined}
         onkeydown={(e) => {
-          pointerFocus = false;
           onListKeydown(e);
+          // Only for keys of the list: Space and the deck keys pass through it after a click too.
+          if (e.defaultPrevented) pointerFocus = false;
         }}
         ondragover={(e) => e.preventDefault()}
         onpointerdowncapture={() => (pointerFocus = true)}
@@ -1027,7 +1068,7 @@
             oncontextmenu={(e) => track && openRowMenu(e, track)}
           >
             <TrackRow
-              track={track ?? EMPTY_TRACK}
+              track={track ? withDeckMark(track) : EMPTY_TRACK}
               state={track ? rowState(track) : 'rest'}
               analyzing={track ? isTrackAnalyzing(track.id) : false}
               {columns}
@@ -1077,6 +1118,7 @@
 <DragGhost
   visible={dnd.kind === 'tracks' && !library.volumes.includes(dnd.dragOriginSourceId ?? '')}
   label={dnd.ghostLabel}
+  cover={ghostCover}
   count={dnd.ghostCount}
   x={dnd.pointerX}
   y={dnd.pointerY}

@@ -153,7 +153,7 @@ fn hf_spikes(x: &[f32]) -> usize {
     hf_spike_positions(x).len()
 }
 
-fn hf_spike_positions(x: &[f32]) -> Vec<usize> {
+pub(crate) fn hf_spike_positions(x: &[f32]) -> Vec<usize> {
     let n = x.len();
     let mut d2 = vec![0.0f64; n];
     for i in 1..n - 1 {

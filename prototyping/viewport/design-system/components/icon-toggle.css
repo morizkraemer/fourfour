@@ -1,0 +1,59 @@
+.ff-icontoggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ff-border-hi);
+  border-radius: var(--ff-radius-xl);
+  background: var(--ff-surface);
+  color: var(--ff-text-mid);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--ff-motion-fast) var(--ff-easing),
+    border-color var(--ff-motion-fast) var(--ff-easing),
+    color var(--ff-motion-fast) var(--ff-easing);
+}
+
+.ff-icontoggle:hover,
+.ff-icontoggle--hover {
+  border-color: var(--ff-border-hover);
+  background: var(--ff-elev);
+  color: var(--ff-text);
+}
+
+.ff-icontoggle[aria-pressed='true'] {
+  border-color: var(--ff-text);
+  background: var(--ff-text);
+  color: var(--ff-bg);
+}
+
+.ff-icontoggle[aria-pressed='true']:hover,
+.ff-icontoggle--hover[aria-pressed='true'] {
+  border-color: var(--ff-accent-hi);
+  background: var(--ff-accent-hi);
+}
+
+.ff-icontoggle:focus-visible {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+.ff-icontoggle[aria-pressed='true']:focus-visible {
+  box-shadow: 0 0 0 1px var(--ff-bg), 0 0 0 2px var(--ff-text);
+}
+
+.ff-icontoggle:disabled,
+.ff-icontoggle[aria-pressed='true']:disabled {
+  border-color: var(--ff-border);
+  background: transparent;
+  color: var(--ff-faint);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ff-icontoggle {
+    transition: none;
+  }
+}

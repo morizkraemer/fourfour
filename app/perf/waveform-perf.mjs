@@ -86,6 +86,8 @@ await client.send('Performance.enable');
 await page.goto(`${base}?mock=${count}`, { waitUntil: 'commit', timeout: 0 });
 await page.waitForSelector('[data-track-row]', { timeout: 900000 });
 await page.waitForTimeout(3000);
+// The mock offers to set up a stick on launch.
+if (await page.locator('.ff-dialog-backdrop').count()) await page.keyboard.press('Escape');
 
 const metrics = async () =>
   Object.fromEntries((await client.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
@@ -262,12 +264,13 @@ Object.assign(
           const deltas = [];
           let last = performance.now();
           const start = last;
-          const seq = ['Zoom in', 'Zoom in', 'Zoom in', 'Zoom out', 'Zoom out', 'Reset zoom', 'Zoom in'];
+          const lane = document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom');
+          const seq = [-200, -200, -200, 200, 200, 200, -200];
           let i = 0;
           const tick = (now) => {
             deltas.push(now - last);
             last = now;
-            if (i % 20 === 0 && i / 20 < seq.length) document.querySelector(`[aria-label="${seq[i / 20]}"]`).click();
+            if (i % 20 === 0 && i / 20 < seq.length) lane.dispatchEvent(new WheelEvent('wheel', { deltaY: seq[i / 20], bubbles: true, cancelable: true }));
             i++;
             if (now - start < 3000) requestAnimationFrame(tick);
             else resolve({ deltas });
@@ -279,7 +282,7 @@ Object.assign(
   }),
 );
 
-const box = await page.locator('.waveform-display__zoom').boundingBox();
+const box = await page.locator('[data-drop-deck="a"] [data-wave="zoom"]').boundingBox();
 await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 Object.assign(
   result,

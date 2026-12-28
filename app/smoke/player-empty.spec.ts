@@ -4,7 +4,7 @@ import type { SmokeWindow } from './tauri-mock.ts';
 
 async function expand(page: Page) {
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
 }
 
 function gridPixelsAtTop(page: Page, selector: string) {
@@ -25,19 +25,19 @@ function gridPixelsAtTop(page: Page, selector: string) {
 test('the overview above the big waveform draws the beat grid', async ({ smoke: { page } }) => {
   await loadByDoubleClick(page, 'Smoke Track 03');
   await expand(page);
-  await expect.poll(() => gridPixelsAtTop(page, '.ff-xp .waveform-display__overview')).toBeGreaterThan(3);
+  await expect.poll(() => gridPixelsAtTop(page, '[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom')).toBeGreaterThan(3);
 });
 
 test('a track without analysis shows a calm labelled empty state in the big waveform', async ({ smoke: { page } }) => {
   await page.evaluate(() => ((window as unknown as SmokeWindow).__smokeNoAnalysis = [5]));
   await loadByDoubleClick(page, 'Smoke Track 05');
   await expand(page);
-  await expect(page.locator('.ff-xp .ff-waveform-view__empty-label')).toHaveText(/^(Analyzing|Not analysed yet)$/);
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .ff-waveform-view__empty-label')).toHaveText(/^(Analyzing|Not analysed yet)$/);
 });
 
 test('the big waveform empty state is not shown for an analysed track', async ({ smoke: { page } }) => {
   await loadByDoubleClick(page, 'Smoke Track 03');
   await expand(page);
-  await expect(page.locator('.ff-xp .waveform-display__overview')).toBeVisible();
-  await expect(page.locator('.ff-xp .ff-waveform-view__empty')).toHaveCount(0);
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom')).toBeVisible();
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .ff-waveform-view__empty')).toHaveCount(0);
 });

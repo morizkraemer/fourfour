@@ -17,7 +17,7 @@
 //! paths a plain 1-chunk crossfade of aligned signals.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use fourfour_stretch::{Preset, Stretch};
 
@@ -30,6 +30,9 @@ pub const MAX_DEVICE_CHANNELS: usize = 64;
 
 const PRIME_BURST_FRAMES: usize = CHUNK_FRAMES * 4;
 const MAX_PRIME_BURST_FRAMES: usize = CHUNK_FRAMES * 8;
+/// A muted chunk feeds the stretcher this many times its length, so the cost follows the size of
+/// the device's buffer. It runs while the other deck plays, which leaves less room for a burst.
+const MUTED_BURST_CHUNKS: usize = 4;
 const MAX_FEED_ADJUST: usize = CHUNK_FRAMES / 4;
 const TAPS: usize = 64;
 const HISTORY_FRAMES: usize = TAPS / 2;
@@ -41,16 +44,54 @@ const MAX_PITCH_FACTOR: f64 = 8.5;
 const MAX_MID_FRAMES: usize = (CHUNK_FRAMES as f64 * MAX_PITCH_FACTOR) as usize + 2 * LOOKAHEAD_FRAMES;
 const MAX_PRIME_OUTPUT_FRAMES: usize = 8192;
 const LONG_FADE_FRAMES: usize = 1024;
+/// A track that is cut off at full level fades out over its last frames instead of clicking.
+const END_FADE_FRAMES: f64 = 256.0;
 const LIMITER_LOOKAHEAD_SECONDS: f64 = 0.002;
 const LIMITER_RELEASE_SECONDS: f64 = 0.04;
 const LIMITER_CEILING: f32 = 1.0;
 const SOFT_KNEE_START: f32 = 0.92;
 const RATE_SMOOTHING_SECONDS: f64 = 0.03;
+/// For a rate that comes from the sync controller: just enough to spread a step at a beat.
+const DRIVE_SMOOTHING_SECONDS: f64 = 0.008;
 const SHIFT_SMOOTHING_SECONDS: f64 = 0.05;
 const RATE_SNAP: f64 = 1e-6;
+const DRIVE_SNAP: f64 = 1e-5;
 const SHIFT_SNAP: f64 = 1e-4;
 const KERNEL_CUTOFF: f64 = 0.92;
 const KAISER_BETA: f64 = 9.0;
+
+/// How late (ms) the stretcher plays a beat beyond its stated latency, by spacing. It depends a
+/// little on the sound: these are averages over clicks, hats and claps from
+/// `lab_decks_offset_of_the_stretcher`. Further out the sounds disagree, so nothing is corrected.
+const STRETCH_LATE_MS: [(f64, f64); 17] = [
+    (0.87, 0.0),
+    (0.90, -0.18),
+    (0.92, -0.30),
+    (0.94, -0.35),
+    (0.96, -0.34),
+    (0.98, -0.24),
+    (0.99, -0.16),
+    (0.995, -0.10),
+    (1.0, 0.0),
+    (1.005, 0.09),
+    (1.01, 0.15),
+    (1.02, 0.22),
+    (1.04, 0.29),
+    (1.06, 0.27),
+    (1.08, 0.24),
+    (1.10, 0.16),
+    (1.14, 0.0),
+];
+
+fn stretch_late_ms(spacing: f64) -> f64 {
+    STRETCH_LATE_MS
+        .windows(2)
+        .find(|pair| (pair[0].0..pair[1].0).contains(&spacing))
+        .map_or(0.0, |pair| {
+            let ((from, a), (to, b)) = (pair[0], pair[1]);
+            a + (b - a) * (spacing - from) / (to - from)
+        })
+}
 
 pub fn clamp_ratio(ratio: f64) -> f64 {
     if ratio.is_finite() {
@@ -91,9 +132,22 @@ pub struct TempoTarget {
     pub key_lock: bool,
 }
 
+/// The rate of a deck that follows the other one, in place of its own tempo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Drive {
+    /// Without the phase correction. It decides the path, so a correction that crosses 1 does not:
+    /// exactly 1 may stay off the stretcher, anything else belongs on it while key lock is on.
+    pub base: f64,
+    pub ratio: f64,
+    /// Use the stretcher at base 1 too, because the correction is too large for the resampler.
+    pub coarse: bool,
+}
+
 /// Shared between the commands and the audio callback. Atomics only.
 pub struct TempoParams {
-    ratio: AtomicU32,
+    /// The ratio (`f32`, low half) and a counter of the writes above it, so the callback can replace
+    /// a ratio it has seen but never one that was set since.
+    ratio: AtomicU64,
     semitones: AtomicU32,
     key_lock: AtomicBool,
     live_ratio: AtomicU32,
@@ -102,7 +156,7 @@ pub struct TempoParams {
 impl TempoParams {
     pub fn new() -> Self {
         Self {
-            ratio: AtomicU32::new(1.0f32.to_bits()),
+            ratio: AtomicU64::new(1.0f32.to_bits() as u64),
             semitones: AtomicU32::new(0.0f32.to_bits()),
             key_lock: AtomicBool::new(true),
             live_ratio: AtomicU32::new(1.0f32.to_bits()),
@@ -110,8 +164,25 @@ impl TempoParams {
     }
 
     pub fn set_ratio(&self, ratio: f64) {
-        self.ratio
-            .store((clamp_ratio(ratio) as f32).to_bits(), Ordering::Relaxed);
+        let mut seen = self.ratio_seen();
+        while let Err(now) =
+            self.ratio.compare_exchange(seen, Self::next_ratio(seen, ratio), Ordering::SeqCst, Ordering::SeqCst)
+        {
+            seen = now;
+        }
+    }
+
+    fn next_ratio(seen: u64, ratio: f64) -> u64 {
+        ((seen >> 32).wrapping_add(1) << 32) | (clamp_ratio(ratio) as f32).to_bits() as u64
+    }
+
+    pub(crate) fn ratio_seen(&self) -> u64 {
+        self.ratio.load(Ordering::SeqCst)
+    }
+
+    /// Sets the ratio from the callback unless a command has set one since `seen`.
+    pub(crate) fn replace_ratio(&self, seen: u64, ratio: f64) {
+        let _ = self.ratio.compare_exchange(seen, Self::next_ratio(seen, ratio), Ordering::SeqCst, Ordering::SeqCst);
     }
 
     pub fn set_semitones(&self, semitones: f64) {
@@ -131,7 +202,7 @@ impl TempoParams {
 
     pub fn target(&self) -> TempoTarget {
         TempoTarget {
-            ratio: f32::from_bits(self.ratio.load(Ordering::Relaxed)) as f64,
+            ratio: f32::from_bits(self.ratio_seen() as u32) as f64,
             semitones: f32::from_bits(self.semitones.load(Ordering::Relaxed)) as f64,
             key_lock: self.key_lock.load(Ordering::Relaxed),
         }
@@ -378,6 +449,14 @@ pub struct ChunkResult {
     pub popped_frames: usize,
 }
 
+/// Chunks to play muted, the source frames they use up, and the frames that have
+/// to be in the ring for that.
+pub struct WarmUp {
+    pub chunks: usize,
+    pub frames: usize,
+    pub needed_frames: usize,
+}
+
 pub struct TempoEngine {
     stretch: Stretch,
     varispeed: Varispeed,
@@ -386,9 +465,11 @@ pub struct TempoEngine {
     output_latency: usize,
     rate: f64,
     semitones: f64,
+    drive: Option<Drive>,
     carry: f64,
     armed: bool,
     primed: bool,
+    prime_burst: usize,
     feed_ahead: usize,
     last_path: Option<Path>,
     fade_from: Option<Path>,
@@ -427,9 +508,11 @@ impl TempoEngine {
             output_latency,
             rate: 1.0,
             semitones: 0.0,
+            drive: None,
             carry: 0.0,
             armed: false,
             primed: false,
+            prime_burst: PRIME_BURST_FRAMES,
             feed_ahead: 0,
             last_path: None,
             fade_from: None,
@@ -458,11 +541,21 @@ impl TempoEngine {
         self.rate
     }
 
+    pub fn semitones(&self) -> f64 {
+        self.semitones
+    }
+
+    /// Source frames the stretcher has to be fed ahead of the frame that is heard.
+    fn stretch_latency(&self, spacing: f64) -> f64 {
+        stretch_latency_frames(self.input_latency, self.output_latency, spacing)
+            + stretch_late_ms(spacing) / 1000.0 * self.sample_rate * spacing
+    }
+
     /// The most source frames beyond the ring front the stretcher can need: the slowest
     /// stretch spacing (fastest tempo, lowest key) plus one chunk and the feed correction.
     pub fn max_feed_ahead_frames(&self) -> usize {
         let spacing = MAX_RATIO / semitone_factor(-MAX_SEMITONES);
-        let latency = stretch_latency_frames(self.input_latency, self.output_latency, spacing);
+        let latency = self.stretch_latency(spacing);
         let limiter_lead = self.limiter.delay_frames() as f64 * MAX_RATIO;
         let steady = latency + LOOKAHEAD_FRAMES as f64 * spacing + limiter_lead;
         let chunk_in = CHUNK_FRAMES as f64 * MAX_RATIO + 1.0;
@@ -479,6 +572,90 @@ impl TempoEngine {
         self.popped_total + self.carry as u64
     }
 
+    /// The same position with the part of a frame that [`Self::heard_frames`] drops.
+    pub fn heard_frames_f64(&self) -> f64 {
+        self.popped_total as f64 + self.carry
+    }
+
+    /// While a drive is set the engine plays at its ratio instead of the target's.
+    pub fn set_drive(&mut self, drive: Option<Drive>) {
+        self.drive = drive;
+    }
+
+    /// Takes the tempo and key over at once. Only for a deck that makes no sound.
+    pub fn settle(&mut self, target: TempoTarget) {
+        self.rate = self.drive.map_or(clamp_ratio(target.ratio), |drive| clamp_ratio(drive.base));
+        self.semitones = clamp_semitones(target.semitones);
+    }
+
+    /// True if the rate and key held now are played through the stretcher.
+    pub fn wants_stretch(&self, key_lock: bool) -> bool {
+        !self.is_identity() && (self.semitones != 0.0 || key_lock && self.key_lock_needs_stretch())
+    }
+
+    fn is_identity(&self) -> bool {
+        self.rate == 1.0 && self.semitones == 0.0 && !self.key_lock_needs_stretch()
+    }
+
+    /// Without a drive, any rate but 1 does. With one, the path must not follow the momentary rate.
+    fn key_lock_needs_stretch(&self) -> bool {
+        self.drive.map_or(self.rate != 1.0, |drive| drive.base != 1.0 || drive.coarse)
+    }
+
+    /// Moves the ring front on by `frames` without playing them. Only before the first chunk of a
+    /// stream; the caller pops the frames afterwards.
+    pub fn skip(&mut self, ring: (&[f32], &[f32]), ch: usize, frames: usize) {
+        let kept = HISTORY_FRAMES.saturating_sub(frames);
+        self.history.copy_within((HISTORY_FRAMES - kept) * 2.., 0);
+        let fresh = HISTORY_FRAMES - kept;
+        gather_stereo(ring, ch, frames - fresh, fresh, &mut self.history[kept * 2..]);
+        self.popped_total += frames as u64;
+    }
+
+    /// What [`Self::process_muted`] needs until the path of the current rate and key plays.
+    /// `chunk` is the length of the muted chunks.
+    pub fn warm_up(&self, key_lock: bool, chunk: usize) -> WarmUp {
+        let n_in = chunk as f64 * self.rate;
+        if !self.wants_stretch(key_lock) {
+            return WarmUp { chunks: 0, frames: 0, needed_frames: 2 * n_in as usize + LOOKAHEAD_FRAMES };
+        }
+        let spacing = self.rate / pitch_factor(self.rate, self.semitones, key_lock);
+        let latency = self.stretch_latency(spacing);
+        let goal = latency + self.limiter.delay_frames() as f64 * self.rate;
+        let burst = ((chunk * MUTED_BURST_CHUNKS) as f64).max(n_in * 2.0).min(MAX_PRIME_BURST_FRAMES as f64);
+        let chunks = (goal / (burst - n_in)).ceil() as usize + 1 + self.limiter.window.div_ceil(chunk);
+        let frames = (chunks as f64 * n_in) as usize;
+        let ahead = goal + LOOKAHEAD_FRAMES as f64 * spacing + 2.0 * n_in;
+        WarmUp { chunks, frames, needed_frames: frames + ahead as usize + MAX_FEED_ADJUST }
+    }
+
+    /// Plays a chunk nobody hears, to get the stretcher going before the first audible frame.
+    pub fn process_muted(
+        &mut self,
+        ring: (&[f32], &[f32]),
+        ch: usize,
+        ended: bool,
+        target: TempoTarget,
+        scratch: &mut [f32],
+    ) -> ChunkResult {
+        self.prime_burst = scratch.len() / ch * MUTED_BURST_CHUNKS;
+        let result = self.process_chunk(ring, ch, ended, target, scratch);
+        self.prime_burst = PRIME_BURST_FRAMES;
+        self.fade_from = None;
+        result
+    }
+
+    /// Undoes [`Self::process_muted`] apart from the position.
+    pub fn cool_down(&mut self) {
+        self.disarm();
+        self.carry = 0.0;
+        self.last_path = None;
+    }
+
+    pub fn is_stretching(&self) -> bool {
+        self.last_path == Some(Path::Stretch)
+    }
+
     /// A new stream starts: forget the old one's audio. Rate and key shift keep their values.
     pub fn flush(&mut self) {
         self.disarm();
@@ -491,10 +668,13 @@ impl TempoEngine {
 
     fn advance_parameters(&mut self, target: TempoTarget, frames: usize) {
         let seconds = frames as f64 / self.sample_rate;
-        let ratio = clamp_ratio(target.ratio);
+        let (ratio, smoothing, snap) = match self.drive {
+            Some(drive) => (clamp_ratio(drive.ratio), DRIVE_SMOOTHING_SECONDS, DRIVE_SNAP),
+            None => (clamp_ratio(target.ratio), RATE_SMOOTHING_SECONDS, RATE_SNAP),
+        };
         let shift = clamp_semitones(target.semitones);
-        self.rate += (ratio - self.rate) * (1.0 - (-seconds / RATE_SMOOTHING_SECONDS).exp());
-        if (self.rate - ratio).abs() < RATE_SNAP {
+        self.rate += (ratio - self.rate) * (1.0 - (-seconds / smoothing).exp());
+        if (self.rate - ratio).abs() < snap {
             self.rate = ratio;
         }
         self.semitones +=
@@ -537,8 +717,8 @@ impl TempoEngine {
         self.advance_parameters(target, n);
 
         let available = (ring.0.len() + ring.1.len()) / ch;
-        let identity = self.rate == 1.0 && self.semitones == 0.0;
-        let stretch_wanted = !identity && (target.key_lock || self.semitones != 0.0);
+        let identity = self.is_identity();
+        let stretch_wanted = self.wants_stretch(target.key_lock);
         let should_arm = target.key_lock
             || self.semitones != 0.0
             || target.semitones != 0.0
@@ -647,6 +827,13 @@ impl TempoEngine {
             }
             None => out[..n * ch].copy_from_slice(current),
         }
+        let left = available as f64 - self.carry;
+        if ended && left < (END_FADE_FRAMES + n as f64) * self.rate {
+            for (f, frame) in out.chunks_mut(ch).enumerate() {
+                let gain = ((left / self.rate - f as f64) / END_FADE_FRAMES).clamp(0.0, 1.0) as f32;
+                frame.iter_mut().for_each(|sample| *sample *= gain);
+            }
+        }
 
         let from = popped * 2;
         self.history
@@ -716,7 +903,7 @@ impl TempoEngine {
         n_in: usize,
     ) -> StretchRun {
         let spacing = self.rate / pitch;
-        let latency = stretch_latency_frames(self.input_latency, self.output_latency, spacing);
+        let latency = self.stretch_latency(spacing);
         let limiter_lead = self.limiter.delay_frames() as f64 * self.rate;
         let steady_ahead =
             (latency + LOOKAHEAD_FRAMES as f64 * spacing + limiter_lead).round() as usize;
@@ -728,7 +915,8 @@ impl TempoEngine {
             } else {
                 available.saturating_sub(self.feed_ahead)
             };
-            let burst = PRIME_BURST_FRAMES
+            let burst = self
+                .prime_burst
                 .max(n_in * 2)
                 .min(MAX_PRIME_BURST_FRAMES)
                 .min(goal.saturating_sub(self.feed_ahead))
@@ -915,6 +1103,30 @@ mod tests {
         assert_eq!(Varispeed::table_index(2.0), 8);
         assert_eq!(Varispeed::table_index(3.2), 14);
         assert_eq!(Varispeed::table_index(MAX_PITCH_FACTOR), BANK_TABLES - 1);
+    }
+
+    #[test]
+    fn the_last_frames_of_a_track_fade_out() {
+        let mut engine = TempoEngine::new(48_000, Preset::REALTIME);
+        let track = [0.5f32; 600];
+        let mut heard = Vec::new();
+        for start in (0..600).step_by(200) {
+            let mut out = [0.0f32; 200];
+            let chunk = engine.process_chunk((&track[start..], &[]), 1, true, TempoParams::new().target(), &mut out);
+            assert_eq!(chunk.popped_frames, 200);
+            heard.extend(out);
+        }
+        assert!(heard[..344].iter().all(|s| *s == 0.5));
+        assert!(heard.windows(2).all(|w| (0.0..0.0021).contains(&(w[0] - w[1]))));
+        assert!(heard[599] < 0.0021);
+    }
+
+    #[test]
+    fn stretcher_correction_is_zero_at_the_original_tempo_and_has_no_steps() {
+        assert_eq!(stretch_late_ms(1.0), 0.0);
+        assert_eq!([stretch_late_ms(0.5), stretch_late_ms(2.0)], [0.0; 2]);
+        let table: Vec<f64> = (0..4_000).map(|i| stretch_late_ms(0.8 + i as f64 * 1e-4)).collect();
+        assert!(table.windows(2).all(|w| (w[0] - w[1]).abs() < 0.003));
     }
 
     #[test]

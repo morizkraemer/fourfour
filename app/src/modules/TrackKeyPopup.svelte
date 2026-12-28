@@ -2,15 +2,15 @@
   import { untrack } from 'svelte';
   import { keyColor } from '$ds';
   import Popover from './Popover.svelte';
-  import { player, setTrackMode } from '../stores/player.svelte.ts';
+  import type { Deck } from '../stores/decks.svelte.ts';
   import { commitTrackKey, resetTrackFieldToAnalyzed } from '../stores/track-edits.svelte.ts';
   import { library } from '../stores/library.svelte.ts';
   import { camelotOfKey, keyCells, keyWrittenLike } from '../lib/tempo.ts';
 
-  let { anchor }: { anchor: HTMLElement | undefined } = $props();
+  let { deck, anchor }: { deck: Deck; anchor: HTMLElement | undefined } = $props();
 
-  const trackId = untrack(() => player.track?.id ?? null);
-  const savedKey = untrack(() => player.track?.key ?? '');
+  const trackId = untrack(() => deck.state.track?.id ?? null);
+  const savedKey = untrack(() => deck.state.track?.key ?? '');
   const current = camelotOfKey(savedKey);
   const currentCell = keyCells(current?.endsWith('A') ?? true).find((cell) => cell.camelot === current);
   const currentName = currentCell ? (current?.endsWith('A') ? `${currentCell.name.slice(0, -1)} minor` : `${currentCell.name} major`) : '';
@@ -28,11 +28,11 @@
   });
 
   $effect(() => {
-    if (player.track?.id !== trackId) close();
+    if (deck.state.track?.id !== trackId) close();
   });
 
   function close() {
-    setTrackMode('key', false);
+    deck.state.trackKeyMode = false;
   }
 
   function pick(camelot: string) {
@@ -63,7 +63,7 @@
   }
 </script>
 
-<Popover {anchor} width={228} dense title="Track key" label="Track key" onClose={close}>
+<Popover {anchor} preferAbove width={228} dense title="Track key" label="Track key" onClose={close}>
   {#snippet heading()}
     <span class="ff-keypop__now">
       {#if current}

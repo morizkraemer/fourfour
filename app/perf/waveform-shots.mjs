@@ -30,6 +30,8 @@ if (theme === 'light') {
   await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
 }
 await page.waitForTimeout(2500);
+// The mock offers to set up a stick on launch.
+if (await page.locator('.ff-dialog-backdrop').count()) await page.keyboard.press('Escape');
 
 const settle = (ms = 1200) => page.waitForTimeout(ms);
 async function snap(name, selector) {
@@ -66,19 +68,19 @@ await snap('player-compact', '.ff-player-compact');
 
 await page.locator('.ff-player-compact__expand-btn').click();
 await settle(1500);
-const overview = await page.locator('.waveform-display__overview').boundingBox();
+const overview = await page.locator('[data-drop-deck="a"] [data-wave="overview"]').boundingBox();
 await page.mouse.click(overview.x + overview.width * 0.3713, overview.y + overview.height / 2);
 await settle(1200);
-await snap('player-expanded', '.ff-xp__wave');
+await snap('player-expanded', '[data-drop-deck="a"] .ff-dwaves__view');
 
-await page.locator('[aria-label="Zoom in"]').click();
-await page.locator('[aria-label="Zoom in"]').click();
+await page.locator('[data-drop-deck="a"] [data-wave="zoom"]').hover();
+await page.mouse.wheel(0, -400);
 await settle();
-await snap('player-expanded-zoomed', '.ff-xp__wave');
+await snap('player-expanded-zoomed', '[data-drop-deck="a"] .ff-dwaves__view');
 
-await page.locator('[aria-label="Reset zoom"]').click();
+await page.mouse.wheel(0, 400);
 await settle();
-await snap('player-expanded-fit', '.ff-xp__wave');
+await snap('player-expanded-fit', '[data-drop-deck="a"] .ff-dwaves__view');
 
 console.log(JSON.stringify({ outDir, theme, dsf, errors }));
 await browser.close();

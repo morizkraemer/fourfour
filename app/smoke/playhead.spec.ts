@@ -75,11 +75,11 @@ for (const deviceScaleFactor of [1, 2]) {
       test.setTimeout(120_000 * loadFactor());
       await loadByDoubleClick(page, 'Smoke Track 03');
       await page.locator('.ff-player-compact__expand-btn').click();
-      await expect(page.locator('.ff-xp')).toBeVisible();
-      if ((await page.locator('.ff-xp__play').getAttribute('aria-label')) === 'Pause') await page.keyboard.press('Space');
-      await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Play');
-      const overview = (await page.locator('.ff-xp .waveform-display__overview').boundingBox())!;
-      const zoom = (await page.locator('.ff-xp .waveform-display__zoom').boundingBox())!;
+      await expect(page.locator('.ff-tp')).toBeVisible();
+      if ((await page.locator('[data-drop-deck="a"] .ff-dside__play').getAttribute('aria-label')) === 'Pause deck A') await page.keyboard.press('Space');
+      await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Play deck A');
+      const overview = (await page.locator('[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom').boundingBox())!;
+      const zoom = (await page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom').boundingBox())!;
       let compared = 0;
       for (const frac of FRACS) {
         await page.mouse.click(overview.x + overview.width * frac, overview.y + overview.height / 2);
@@ -88,14 +88,22 @@ for (const deviceScaleFactor of [1, 2]) {
             await page.mouse.move(zoom.x + zoom.width / 2, zoom.y + zoom.height / 2);
             await page.mouse.wheel(0, wheel);
           }
-          const delta = await compareWithStyleTransform(page, '.ff-xp .waveform-display', `expanded frac ${frac} wheel ${wheel}`);
-          expect(delta, `expanded frac ${frac} wheel ${wheel}: identical`).toEqual({ max: 0, differing: 0 });
+          const label = `expanded frac ${frac} wheel ${wheel}`;
+          // The viewport box is a second see-through layer over the played mask: blending it as its own layer may round
+          // a colour by one step, so the exact comparison runs without it and the box is only allowed that step.
+          const box = page.locator('[data-drop-deck="a"] .waveform-display__viewport');
+          await box.evaluate((el) => (el.style.visibility = 'hidden'));
+          const delta = await compareWithStyleTransform(page, '[data-drop-deck="a"] [data-wave-slider]', label);
+          expect(delta, `${label}: identical`).toEqual({ max: 0, differing: 0 });
+          await box.evaluate((el) => (el.style.visibility = ''));
+          const withBox = await compareWithStyleTransform(page, '[data-drop-deck="a"] [data-wave-slider]', label);
+          expect(withBox.max, `${label}: the viewport box is in the same place`).toBeLessThanOrEqual(1);
           compared++;
         }
       }
 
-      await page.locator('.ff-xp__collapse').click();
-      await expect(page.locator('.ff-xp')).toHaveCount(0);
+      await page.locator('.ff-mixer__small').click();
+      await expect(page.locator('.ff-tp')).toHaveCount(0);
       const strip = (await page.locator('.ff-player-compact .waveform-display__zoom').boundingBox())!;
       for (const frac of FRACS) {
         await page.mouse.click(strip.x + strip.width * frac, strip.y + strip.height / 2);

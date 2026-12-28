@@ -34,8 +34,10 @@ import {
   beatGridSetCurrent,
   beatGridShiftByBeat,
   loadPlayerTrack,
-  endTrackModes,
+  closeGridRows,
+  closeTrackModes,
 } from '../stores/player.svelte.ts';
+import { decks, swapFilters, toggleHotswap } from '../stores/decks.svelte.ts';
 import { tempo, setKeyShift, setKeyLock, resetTempo } from '../stores/tempo.svelte.ts';
 import { zoomWaveIn, zoomWaveOut, zoomWaveToFit } from '../stores/wave-zoom.ts';
 import { selectedTrack } from '../stores/selection.svelte.ts';
@@ -86,8 +88,9 @@ function noOverlayOpen(): boolean {
 }
 
 function dismissTopLayer() {
+  if (closeGridRows()) return;
   if (ui.settingsOpen) closeSettings();
-  else if (player.trackBpmMode || player.trackKeyMode) endTrackModes();
+  else if (closeTrackModes()) return;
   else if (ui.searchText.trim()) clearListFilter();
   else toggleExpanded();
 }
@@ -173,6 +176,52 @@ const hotCueActions: ShortcutAction[] = Array.from({ length: HOT_CUE_SLOTS }, (_
     },
   ];
 }).flat();
+
+/** Two-deck keys: only while the big player shows both decks, so the small player gains no plain-letter keys. */
+const deckActions: ShortcutAction[] = [
+  {
+    id: 'deckA.cue',
+    label: 'Deck A: cue',
+    keywords: ['return', 'cue point', 'set'],
+    defaultBinding: 'A',
+    run: () => void decks.a.cueTap(),
+  },
+  {
+    id: 'deckA.play',
+    label: 'Deck A: play / pause',
+    keywords: ['start', 'stop', 'transport'],
+    defaultBinding: 'S',
+    run: () => void decks.a.togglePlay(),
+  },
+  {
+    id: 'deckB.cue',
+    label: 'Deck B: cue',
+    keywords: ['return', 'cue point', 'set'],
+    defaultBinding: 'K',
+    run: () => void decks.b.cueTap(),
+  },
+  {
+    id: 'deckB.play',
+    label: 'Deck B: play / pause',
+    keywords: ['start', 'stop', 'transport'],
+    defaultBinding: 'L',
+    run: () => void decks.b.togglePlay(),
+  },
+  {
+    id: 'decks.hotswap',
+    label: 'Hotswap on / off',
+    keywords: ['audition', 'candidate', 'transition', 'deck'],
+    defaultBinding: 'H',
+    run: () => toggleHotswap(),
+  },
+  {
+    id: 'mixer.filterSwap',
+    label: 'Swap the filters of deck A and B',
+    keywords: ['low pass', 'high pass', 'mixer', 'transition'],
+    defaultBinding: 'F',
+    run: swapFilters,
+  },
+].map((action) => ({ ...action, group: GROUP.playback, when: () => player.expanded }));
 
 const playerActions: ShortcutAction[] = [
   {
@@ -461,7 +510,7 @@ export function buildAppActions(): ShortcutAction[] {
       group: GROUP.cues,
       defaultBinding: 'M',
       when: () => player.track != null,
-      run: addMemoryCueAtPlayhead,
+      run: () => addMemoryCueAtPlayhead(),
     },
     {
       id: 'cues.hot.add',
@@ -485,6 +534,7 @@ export function buildAppActions(): ShortcutAction[] {
         }),
     },
     ...hotCueActions,
+    ...deckActions,
     ...playerActions,
     {
       id: 'library.search',

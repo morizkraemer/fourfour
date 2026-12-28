@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
-import { expect, loadByDoubleClick, test } from './app.ts';
+import { deckField, expect, loadByDoubleClick, test } from './app.ts';
 
 const TRACK = 'Smoke Track 03';
 const SHOTS = process.env.SHOTS_DIR;
 
-const bpmPen = (page: Page) => page.getByRole('button', { name: 'Edit track BPM' });
-const keyPen = (page: Page) => page.getByRole('button', { name: 'Edit track key' });
+const openBpm = (page: Page) => deckField(page, 'a', 'BPM').click({ button: 'right' });
+const openKey = (page: Page) => deckField(page, 'a', 'Key').click({ button: 'right' });
 const bpmPopup = (page: Page) => page.getByRole('dialog', { name: 'Track BPM' });
 const keyPopup = (page: Page) => page.getByRole('dialog', { name: 'Track key' });
 const bpmInput = (page: Page) => bpmPopup(page).getByRole('textbox', { name: 'Track BPM' });
@@ -14,7 +14,7 @@ const save = (page: Page) => bpmPopup(page).getByRole('button', { name: 'Save', 
 async function expandWithTrack(page: Page) {
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
 }
 
 async function expectInsideWindow(page: Page, popup: ReturnType<typeof bpmPopup>) {
@@ -26,10 +26,10 @@ async function expectInsideWindow(page: Page, popup: ReturnType<typeof bpmPopup>
   expect(box.y + box.height).toBeLessThanOrEqual(view.height);
 }
 
-test('the BPM pencil opens a popup: Save waits for a change, Enter saves, Esc cancels', async ({ smoke }) => {
+test('right-click on the BPM field opens a popup: Save waits for a change, Enter saves, Esc cancels', async ({ smoke }) => {
   const { page } = smoke;
   await expandWithTrack(page);
-  await bpmPen(page).click();
+  await openBpm(page);
   await expect(bpmPopup(page)).toBeVisible();
   await expect(bpmInput(page)).toHaveValue('126.00');
   await expect(bpmInput(page)).toBeFocused();
@@ -42,9 +42,9 @@ test('the BPM pencil opens a popup: Save waits for a change, Enter saves, Esc ca
   await page.keyboard.press('Escape');
   await expect(bpmPopup(page)).toHaveCount(0);
   expect(await smoke.invokes('rescale_beat_grid')).toEqual([]);
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
 
-  await bpmPen(page).click();
+  await openBpm(page);
   await page.keyboard.type('128');
   await page.keyboard.press('Enter');
   await expect(bpmPopup(page)).toHaveCount(0);
@@ -54,7 +54,7 @@ test('the BPM pencil opens a popup: Save waits for a change, Enter saves, Esc ca
 test('the BPM popup halves, doubles and taps', async ({ smoke }) => {
   const { page } = smoke;
   await expandWithTrack(page);
-  await bpmPen(page).click();
+  await openBpm(page);
   await bpmPopup(page).getByRole('button', { name: 'Halve track BPM' }).click();
   await expect(bpmInput(page)).toHaveValue('63.00');
   await bpmPopup(page).getByRole('button', { name: 'Double track BPM' }).click();
@@ -88,7 +88,7 @@ test('the BPM popup halves, doubles and taps', async ({ smoke }) => {
 test('the key popup is two columns with the current key highlighted and no tabs', async ({ smoke }) => {
   const { page } = smoke;
   await expandWithTrack(page);
-  await keyPen(page).click();
+  await openKey(page);
   const popup = keyPopup(page);
   await expect(popup).toBeVisible();
   await expect(popup.getByRole('button', { name: 'Minor' })).toHaveCount(0);
@@ -112,7 +112,7 @@ test('the key popup is two columns with the current key highlighted and no tabs'
 test('arrow keys move within and across the columns, Enter saves and closes; clicking either column saves', async ({ smoke }) => {
   const { page } = smoke;
   await expandWithTrack(page);
-  await keyPen(page).click();
+  await openKey(page);
   const popup = keyPopup(page);
   await expect(popup.locator('[data-key="5A"]')).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -130,12 +130,12 @@ test('arrow keys move within and across the columns, Enter saves and closes; cli
   await expect(popup).toHaveCount(0);
   await expect.poll(async () => (await smoke.invokes('set_track_key')).map((c) => c.key)).toEqual(['8A']);
 
-  await keyPen(page).click();
+  await openKey(page);
   await keyPopup(page).locator('[data-key="3B"]').click();
   await expect(keyPopup(page)).toHaveCount(0);
   await expect.poll(async () => (await smoke.invokes('set_track_key')).map((c) => c.key)).toEqual(['8A', '3B']);
 
-  await keyPen(page).click();
+  await openKey(page);
   await keyPopup(page).locator('[data-key="2A"]').click();
   await expect(keyPopup(page)).toHaveCount(0);
   await expect.poll(async () => (await smoke.invokes('set_track_key')).map((c) => c.key)).toEqual(['8A', '3B', '2A']);
@@ -144,11 +144,11 @@ test('arrow keys move within and across the columns, Enter saves and closes; cli
 test('Reset to analyzed releases the hand-set values and analyses the track again', async ({ smoke }) => {
   const { page } = smoke;
   await expandWithTrack(page);
-  await keyPen(page).click();
+  await openKey(page);
   await expect(keyPopup(page).getByRole('button', { name: 'Reset to analyzed' })).toBeDisabled();
   await keyPopup(page).locator('[data-key="6A"]').click();
   await expect(keyPopup(page)).toHaveCount(0);
-  await keyPen(page).click();
+  await openKey(page);
   await keyPopup(page).getByRole('button', { name: 'Reset to analyzed' }).click();
   await expect(keyPopup(page)).toHaveCount(0);
   await expect.poll(async () => await smoke.invokes('release_user_field')).toEqual([{ trackId: 3, field: 'key' }]);
@@ -159,34 +159,34 @@ test('Reset to analyzed releases the hand-set values and analyses the track agai
 test('the BPM popup resets only the BPM', async ({ smoke }) => {
   const { page } = smoke;
   await expandWithTrack(page);
-  await bpmPen(page).click();
+  await openBpm(page);
   await expect(bpmPopup(page).getByRole('button', { name: 'Reset to analyzed' })).toBeDisabled();
   await page.keyboard.type('130');
   await page.keyboard.press('Enter');
-  await bpmPen(page).click();
+  await openBpm(page);
   await bpmPopup(page).getByRole('button', { name: 'Reset to analyzed' }).click();
   await expect.poll(async () => await smoke.invokes('release_user_field')).toEqual([{ trackId: 3, field: 'bpm' }]);
 });
 
-test('click outside closes a popup and opening the other pencil swaps them', async ({ smoke: { page } }) => {
+test("click outside closes a popup and opening the other field's swaps them", async ({ smoke: { page } }) => {
   await expandWithTrack(page);
-  await bpmPen(page).click();
+  await openBpm(page);
   await expect(bpmPopup(page)).toBeVisible();
-  await keyPen(page).click();
+  await openKey(page);
   await expect(bpmPopup(page)).toHaveCount(0);
   await expect(keyPopup(page)).toBeVisible();
   await page.mouse.click(600, 600);
   await expect(keyPopup(page)).toHaveCount(0);
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
 });
 
 for (const width of [900, 1600]) {
   test(`both popups stay inside the window at ${width} px`, async ({ smoke: { page } }) => {
     await expandWithTrack(page);
     await page.setViewportSize({ width, height: 800 });
-    await bpmPen(page).click();
+    await openBpm(page);
     await expectInsideWindow(page, bpmPopup(page));
-    await keyPen(page).click();
+    await openKey(page);
     await expectInsideWindow(page, keyPopup(page));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/key-popup-${width}.png` });
   });

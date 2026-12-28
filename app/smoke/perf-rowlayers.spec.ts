@@ -54,7 +54,7 @@ async function playAndExpand(page: Page, rowIndex: number) {
   await expect(page.locator('.ff-player-compact__meta-title')).not.toHaveText('');
   await page.waitForTimeout(1200);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await page.locator('.ff-xp .waveform-display__zoom[data-bands="detail"]').waitFor({ timeout: 30_000 });
+  await page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom[data-bands="detail"]').waitFor({ timeout: 30_000 });
   await page.waitForTimeout(800);
 }
 

@@ -479,11 +479,11 @@ test.describe('player waveform during bulk analysis', () => {
     await expect(page.locator('.ff-cp')).toHaveCount(0);
     await expect(page.locator('.ff-gheader__count')).toHaveText(TRACKS.toLocaleString('en-US'));
     await page.locator('.ff-player-compact__expand-btn').click();
-    await expect(page.locator('.ff-xp .waveform-display__zoom')).toHaveAttribute('data-bands', /detail|columns/);
-    if ((await page.locator('.ff-xp__play').getAttribute('aria-label')) === 'Play') await page.locator('.ff-xp__play').click();
-    await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Pause');
+    await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')).toHaveAttribute('data-bands', /detail|columns/);
+    if ((await page.locator('[data-drop-deck="a"] .ff-dside__play').getAttribute('aria-label')) === 'Play deck A') await page.locator('[data-drop-deck="a"] .ff-dside__play').click();
+    await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Pause deck A');
     await page.waitForTimeout(1000);
-    results.zoomSource = { detail: (await page.locator('.ff-xp .waveform-display__zoom').getAttribute('data-bands')) === 'detail' ? 1 : 0 };
+    results.zoomSource = { detail: (await page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom').getAttribute('data-bands')) === 'detail' ? 1 : 0 };
 
     await watchWaveform(page, 2000);
     await playerWindow(page, 'player, no analysis', 'none', 0);
@@ -494,7 +494,7 @@ test.describe('player waveform during bulk analysis', () => {
     await expect(page.locator('.ff-cp')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(1000);
-    await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Pause');
+    await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Pause deck A');
 
     await playerWindow(page, 'player, analysing, no events', 'none', 0);
     await playerWindow(page, 'player during fast pass', 'fast', FAST_RATE);

@@ -46,6 +46,9 @@ import { dropPlaylistOnStick, dropPlaylistsOnStick } from '../stores/organize-dr
 import { ui } from '../stores/ui.svelte.ts';
 import { favouriteTrackIds } from '../lib/newPlaylist.ts';
 import { outermostIds, playlistIdsInSelection } from '../lib/playlistSelection.ts';
+import { decks, loadToDeck } from '../stores/decks.svelte.ts';
+import { fileStateOf } from '../stores/file-status.svelte.ts';
+import { isUnplayable } from '../lib/fileHealth.ts';
 
 export function revealLabel(): string {
   const platform = typeof navigator === 'undefined' ? '' : navigator.platform;
@@ -423,6 +426,15 @@ interface TrackMenuOptions {
   onTracksRemoved?: () => void;
 }
 
+/** Deck B always; deck A only once both hold a track, as until then a double-click goes there. */
+function loadToDeckItems(trackIds: number[]): MenuItem[] {
+  const track = trackIds.length === 1 ? library.tracks.find((t) => t.id === trackIds[0]) : undefined;
+  if (!track || isUnplayable(fileStateOf(track.id))) return [];
+  const toB = { label: 'Load to deck B', onClick: () => void loadToDeck('b', track) };
+  if (!decks.a.state.track || !decks.b.state.track) return [toB];
+  return [{ label: 'Load to deck A', onClick: () => void loadToDeck('a', track) }, toB];
+}
+
 export function buildTrackContextMenuItems(opts: TrackMenuOptions): MenuItem[] {
   const { trackIds, activePlaylist, isUsbView, onTracksRemoved } = opts;
   if (trackIds.length === 0) return [];
@@ -453,7 +465,10 @@ export function buildTrackContextMenuItems(opts: TrackMenuOptions): MenuItem[] {
         ? 'Reanalyze track'
         : 'Analyze track';
 
+  const loadItems = isUsbView ? [] : loadToDeckItems(trackIds);
   const items: MenuItem[] = [
+    ...loadItems,
+    ...(loadItems.length > 0 ? [{ isSeparator: true }] : []),
     {
       label: 'Add to Favorites',
       shortcut: '1–9',

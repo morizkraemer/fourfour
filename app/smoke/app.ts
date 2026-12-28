@@ -56,6 +56,11 @@ export async function loadByDoubleClick(page: Page, title: string) {
   await expect(page.locator('.ff-player-compact__meta-title')).toHaveText(title);
 }
 
+/** A deck of the big player. */
+export const deckOf = (page: Page, id: 'a' | 'b') => page.locator(`[data-drop-deck="${id}"]`);
+/** The played BPM or key of a deck; a right-click on it opens the popup that edits the stored value. */
+export const deckField = (page: Page, id: 'a' | 'b', name: 'BPM' | 'Key') => deckOf(page, id).getByRole('spinbutton', { name, exact: true });
+
 export async function dragTo(page: Page, from: Locator, to: Locator, hovering: Locator) {
   const source = (await from.locator('.ff-trow__cell--title').boundingBox())!;
   const target = (await to.boundingBox())!;

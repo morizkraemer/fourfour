@@ -11,6 +11,9 @@
 //!   value and echoes it in `ack_generation`. A decode thread waits for that echo before its
 //!   first push, so nothing it pushes can be flushed and no stale sample survives a seek.
 //!
+//! Two decks play through one callback, see [`crate::mixer`]. Each deck has its own ring, pipe and
+//! decode jobs; [`RenderState`] is one deck's voice in the callback.
+//!
 //! Output is behind [`OutputBackend`] and events behind [`PlaybackEvents`], so the engine runs
 //! without a device or a Tauri app in tests.
 
@@ -42,7 +45,12 @@ use symphonia::core::probe::Hint;
 use crate::command_error::{CommandError, ErrorKind};
 use tauri::{AppHandle, Emitter};
 
-use crate::tempo::{TempoEngine, TempoParams, CHUNK_FRAMES, MAX_DEVICE_CHANNELS};
+use crate::deck_api::{Align, Deck, DeckTick, DeckTicks, GridBeat, PauseResult, SyncState};
+use crate::mixer::{
+    grid_handover, GridSender, Heard, Mixer, MixerControls, MixerOutputs, Positions, Snapshot, StreamStart, DECKS,
+};
+use crate::sync::{base_ratio, follower_ratio, GridTable, Multiple, StartRule};
+use crate::tempo::{Drive, TempoEngine, TempoParams, TempoTarget, WarmUp, CHUNK_FRAMES, MAX_DEVICE_CHANNELS};
 use fourfour_stretch::Preset;
 
 pub const DEFAULT_SAMPLE_RATE: u32 = 48_000;
@@ -59,11 +67,24 @@ const SILENT_LEVEL: f32 = 1e-4;
 /// Per-frame decay applied to the last sample while the ring is empty (underrun), so running dry
 /// fades to silence in about 2 ms instead of cutting off.
 const UNDERRUN_DECAY: f32 = 0.98;
+/// By then the smoothing in [`TempoEngine`] has reached any new tempo and key exactly.
+const TEMPO_SETTLE_SECONDS: f64 = 1.0;
 /// Max channels tracked for the declick crossfade seam.
 const MAX_CH: usize = 8;
 const TICK_INTERVAL: Duration = Duration::from_millis(50);
+/// How often a decoder whose ring is full looks for room again. The ring holds at least `RING_HEADROOM_SECONDS` of audio
+/// (half a second of playing at the fastest tempo), so the callback cannot run dry in between.
+const RING_FULL_POLL: Duration = Duration::from_millis(50);
+/// An aligned start is planned this far ahead of the running deck: what a decoder usually takes to
+/// deliver, and the time the stretcher needs to warm up. Too long only costs time, too short is made up
+/// for in the callback, so these are the short end.
+const START_LEAD_MS: f64 = 10.0;
+const WARM_UP_LEAD_MS: f64 = 40.0;
+/// Decoded in front of an aligned start for the stretcher to warm up on, in output time.
+const LEAD_IN_MS: f64 = 100.0;
+const MIN_LEAD_IN_CHUNKS: f64 = 12.0;
 const MAX_CONSECUTIVE_RESETS: u32 = 8;
-const STRETCH_PRESET: Preset = Preset::REALTIME;
+pub(crate) const STRETCH_PRESET: Preset = Preset::REALTIME;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct PlaybackAudioConfig {
@@ -90,6 +111,9 @@ pub struct PlaybackTick {
     pub level_right: f32,
     /// Tempo ratio the callback is playing now (1.0 = the track's own tempo).
     pub tempo_ratio: f32,
+    /// Both decks; the fields above are deck A and the master bus.
+    pub decks: DeckTicks,
+    pub master: Deck,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -97,6 +121,8 @@ pub struct PlaybackError {
     pub kind: ErrorKind,
     pub message: String,
     pub path: Option<String>,
+    /// The deck whose track failed; `None` for a device error.
+    pub deck: Option<Deck>,
 }
 
 #[derive(Clone, Serialize)]
@@ -160,11 +186,20 @@ impl EventHub {
         *lock_ignoring_poison(&self.events) = Some(events);
     }
 
-    fn error(&self, error: CommandError) {
+    fn current(&self) -> Option<Arc<dyn PlaybackEvents>> {
+        lock_ignoring_poison(&self.events).clone()
+    }
+
+    fn tick(&self, tick: PlaybackTick) {
+        if let Some(events) = self.current() {
+            events.tick(tick);
+        }
+    }
+
+    fn error(&self, error: CommandError, deck: Option<Deck>) {
         crate::app_log::error(&format!("playback error: {}", error.message));
-        let events = lock_ignoring_poison(&self.events).clone();
-        if let Some(events) = events {
-            events.error(PlaybackError { kind: error.kind, message: error.message, path: error.path });
+        if let Some(events) = self.current() {
+            events.error(PlaybackError { kind: error.kind, message: error.message, path: error.path, deck });
         }
     }
 }
@@ -189,7 +224,7 @@ impl Drop for ThreadGuard {
 }
 
 #[derive(Clone)]
-struct SamplePipe {
+pub(crate) struct SamplePipe {
     producer: Arc<Mutex<HeapProd<f32>>>,
     /// Bumped on each play/seek/stop so the callback flushes stale samples.
     stream_generation: Arc<AtomicU64>,
@@ -203,6 +238,11 @@ struct SamplePipe {
     /// Frames the callback consumed since it last flushed. Reset by the callback; read together
     /// with `ack_generation` so a tick never combines a new start position with an old count.
     frames_played: Arc<AtomicU64>,
+    /// [`StreamStart`] of the newest stream.
+    stream_start: Arc<Snapshot<{ StreamStart::WORDS }>>,
+    /// Audible chunks that came out of the stretcher.
+    #[cfg(test)]
+    stretched_chunks: Arc<AtomicUsize>,
 }
 
 fn new_sample_pipe(capacity_samples: usize) -> (SamplePipe, HeapCons<f32>) {
@@ -216,6 +256,9 @@ fn new_sample_pipe(capacity_samples: usize) -> (SamplePipe, HeapCons<f32>) {
         ended_generation: Arc::new(AtomicU64::new(0)),
         drained_generation: Arc::new(AtomicU64::new(0)),
         frames_played: Arc::new(AtomicU64::new(0)),
+        stream_start: Arc::new(Snapshot::new()),
+        #[cfg(test)]
+        stretched_chunks: Arc::new(AtomicUsize::new(0)),
     };
     (pipe, cons)
 }
@@ -234,15 +277,23 @@ impl SamplePipe {
     }
 }
 
-/// Everything the output callback owns. No locks, no allocation in `render`.
-struct RenderState {
+/// One deck's voice: everything of it the output callback owns. No locks, no allocation.
+///
+/// A callback runs `begin_callback`, then `render_blocks` for each piece of the buffer (or `rest`
+/// while the voice is idle), then `finish_callback`.
+pub(crate) struct RenderState {
     cons: HeapCons<f32>,
     pipe: SamplePipe,
-    level_left: Arc<AtomicU32>,
-    level_right: Arc<AtomicU32>,
     tempo: Arc<TempoParams>,
     engine: TempoEngine,
     chunk: Vec<f32>,
+    /// Read once per callback.
+    decode_generation: u64,
+    ended: bool,
+    target: TempoTarget,
+    /// [`TempoParams::ratio_seen`] as of `target`.
+    own_ratio_seen: u64,
+    drive: Option<Drive>,
     callback_generation: u64,
     declick_remaining: usize,
     fade_out_remaining: usize,
@@ -250,22 +301,30 @@ struct RenderState {
     starved: bool,
     seam: [f32; MAX_CH],
     last_sample: [f32; MAX_CH],
+    /// The track is over and only silence is left of it.
+    spent: bool,
+    /// Tempo target the resting voice has been moving to, and frames left until it is there.
+    resting_target: Option<TempoTarget>,
+    settle_frames: usize,
+    settle_after_change: usize,
 }
 
 impl RenderState {
     fn new(
         cons: HeapCons<f32>,
         pipe: SamplePipe,
-        level_left: Arc<AtomicU32>,
-        level_right: Arc<AtomicU32>,
         tempo: Arc<TempoParams>,
         engine: TempoEngine,
+        sample_rate: u32,
     ) -> Self {
         Self {
             cons,
             pipe,
-            level_left,
-            level_right,
+            decode_generation: 0,
+            ended: false,
+            target: tempo.target(),
+            own_ratio_seen: tempo.ratio_seen(),
+            drive: None,
             tempo,
             engine,
             chunk: vec![0.0; CHUNK_FRAMES * MAX_DEVICE_CHANNELS],
@@ -276,6 +335,135 @@ impl RenderState {
             starved: true,
             seam: [0.0; MAX_CH],
             last_sample: [0.0; MAX_CH],
+            spent: false,
+            resting_target: None,
+            settle_frames: 0,
+            settle_after_change: (sample_rate as f64 * TEMPO_SETTLE_SECONDS) as usize,
+        }
+    }
+
+    pub(crate) fn stream_generation(&self) -> u64 {
+        self.callback_generation
+    }
+
+    /// Source frames of the current stream played or skipped so far.
+    pub(crate) fn heard_frames(&self) -> f64 {
+        self.engine.heard_frames_f64()
+    }
+
+    /// `None` while a command is writing it; ask again in the next chunk.
+    pub(crate) fn stream_start(&self) -> Option<[u64; StreamStart::WORDS]> {
+        self.pipe.stream_start.try_read()
+    }
+
+    pub(crate) fn refresh_target(&mut self) {
+        self.own_ratio_seen = self.tempo.ratio_seen();
+        self.target = self.tempo.target();
+    }
+
+    /// Makes `ratio` the deck's own tempo, unless a command has set another one meanwhile.
+    pub(crate) fn replace_own_ratio(&self, ratio: f64) {
+        self.tempo.replace_ratio(self.own_ratio_seen, ratio);
+    }
+
+    /// The tempo from the sync controller, in place of the deck's own.
+    pub(crate) fn set_drive(&mut self, drive: Option<Drive>) {
+        self.drive = drive;
+        self.engine.set_drive(drive);
+    }
+
+    pub(crate) fn rate(&self) -> f64 {
+        self.engine.rate()
+    }
+
+    /// The rate this deck starts at, once any glide is over.
+    pub(crate) fn settled_rate(&self) -> f64 {
+        self.drive.map_or(self.target.ratio, |drive| drive.base)
+    }
+
+    pub(crate) fn has_plain_key_lock(&self) -> bool {
+        self.target.key_lock && self.target.semitones == 0.0 && self.engine.semitones() == 0.0
+    }
+
+    pub(crate) fn is_sounding(&self) -> bool {
+        !self.starved
+    }
+
+    pub(crate) fn has_ended(&self) -> bool {
+        self.pipe.ended_generation.load(Ordering::Acquire) == self.decode_generation
+    }
+
+    // The next ones prepare a stream that has not started to sound.
+
+    pub(crate) fn available_frames(&self, ch: usize) -> usize {
+        self.cons.occupied_len() / ch
+    }
+
+    pub(crate) fn settle(&mut self) {
+        self.engine.settle(self.target);
+    }
+
+    pub(crate) fn skip_frames(&mut self, frames: usize, ch: usize) {
+        self.engine.skip(self.cons.as_slices(), ch, frames);
+        self.cons.skip(frames * ch);
+    }
+
+    pub(crate) fn warm_up(&self, chunk: usize) -> WarmUp {
+        self.engine.warm_up(self.target.key_lock, chunk)
+    }
+
+    pub(crate) fn wants_warm_up(&self) -> bool {
+        self.engine.wants_stretch(self.target.key_lock) && !self.engine.is_stretching()
+    }
+
+    /// Plays `frames` (at most `CHUNK_FRAMES`) to nobody.
+    pub(crate) fn play_muted(&mut self, frames: usize, ch: usize) {
+        let ended = self.has_ended();
+        let scratch = &mut self.chunk[..frames * ch];
+        let result = self.engine.process_muted(self.cons.as_slices(), ch, ended, self.target, scratch);
+        self.cons.skip(result.popped_frames * ch);
+    }
+
+    /// Forgets the warm-up; the position stays.
+    pub(crate) fn cool_down(&mut self) {
+        self.engine.cool_down();
+    }
+
+    /// The decoder is done and everything it decoded has been played.
+    pub(crate) fn has_run_out(&self) -> bool {
+        self.has_ended() && self.cons.is_empty()
+    }
+
+    /// Nothing sounds and nothing has arrived, so rendering would only write silence. Below the
+    /// smallest normal number counts as silence: the underrun decay never gets out of there.
+    pub(crate) fn is_idle(&self) -> bool {
+        (self.starved || self.spent)
+            && self.cons.is_empty()
+            && self.declick_remaining == 0
+            && self.fade_out_remaining == 0
+            && !self.switch_due
+            && self.last_sample.iter().all(|v| v.abs() < f32::MIN_POSITIVE)
+    }
+
+    /// Stands in for `render_blocks` while the voice is idle. Only a tempo or key set meanwhile
+    /// costs something: it is followed here, so the next track starts at it instead of gliding.
+    /// A deck that follows the other one is always there already.
+    pub(crate) fn rest(&mut self, frames: usize) {
+        if self.drive.is_some() {
+            self.settle();
+            self.resting_target = None;
+            return;
+        }
+        if self.resting_target != Some(self.target) {
+            self.resting_target = Some(self.target);
+            self.settle_frames = self.settle_after_change;
+        }
+        let mut left = frames.min(self.settle_frames);
+        self.settle_frames -= left;
+        while left > 0 {
+            let n = left.min(CHUNK_FRAMES);
+            self.engine.process_chunk((&[], &[]), 1, false, self.target, &mut self.chunk[..n]);
+            left -= n;
         }
     }
 
@@ -295,10 +483,11 @@ impl RenderState {
         self.fade_out_remaining = 0;
         self.switch_due = false;
         self.starved = true;
+        self.spent = false;
         self.pipe.ack_generation.store(stream_gen, Ordering::Release);
     }
 
-    fn render(&mut self, data: &mut [f32], channels: u16) {
+    pub(crate) fn begin_callback(&mut self) {
         let stream_gen = self.pipe.stream_generation.load(Ordering::Acquire);
         if stream_gen != self.callback_generation && self.fade_out_remaining == 0 {
             if self.is_silent() {
@@ -307,12 +496,16 @@ impl RenderState {
                 self.fade_out_remaining = DECLICK_FRAMES;
             }
         }
+        self.decode_generation = self.pipe.decode_generation.load(Ordering::Acquire);
+        self.ended = self.has_ended();
+        self.refresh_target();
+    }
 
-        let ch = (channels.max(1) as usize).min(MAX_DEVICE_CHANNELS);
+    /// Renders whole frames of `ch` interleaved channels, at most `MAX_DEVICE_CHANNELS`.
+    pub(crate) fn render_blocks(&mut self, data: &mut [f32], ch: usize) {
+        self.resting_target = None;
         let ramp = DECLICK_FRAMES as f32;
-        let decode_gen = self.pipe.decode_generation.load(Ordering::Acquire);
-        let ended = self.pipe.ended_generation.load(Ordering::Acquire) == decode_gen;
-        let target = self.tempo.target();
+        let (ended, target) = (self.ended, self.target);
         let chunk_frames = CHUNK_FRAMES.min(CHUNK_FRAMES * MAX_DEVICE_CHANNELS / ch);
 
         for block in data.chunks_mut(chunk_frames * ch) {
@@ -329,6 +522,10 @@ impl RenderState {
                 &mut self.chunk[..frames * ch],
             );
             self.cons.skip(result.popped_frames * ch);
+            #[cfg(test)]
+            if self.engine.is_stretching() {
+                self.pipe.stretched_chunks.fetch_add(1, Ordering::Relaxed);
+            }
 
             for (index, frame) in block.chunks_mut(ch).enumerate() {
                 if self.switch_due {
@@ -381,21 +578,24 @@ impl RenderState {
                 }
             }
         }
+        if ended && !data.is_empty() && self.cons.is_empty() {
+            self.spent = data.iter().all(|v| v.abs() < f32::MIN_POSITIVE);
+        }
+    }
+
+    pub(crate) fn finish_callback(&mut self) {
         if self.switch_due {
             self.switch_stream();
         }
-
         self.pipe
             .frames_played
             .store(self.engine.heard_frames(), Ordering::Relaxed);
         self.tempo.publish_live_ratio(self.engine.rate());
-        if self.pipe.ended_generation.load(Ordering::Acquire) == decode_gen && self.cons.is_empty()
-        {
+        if self.has_run_out() {
             self.pipe
                 .drained_generation
-                .store(decode_gen, Ordering::Release);
+                .store(self.decode_generation, Ordering::Release);
         }
-        attack_meter_levels(data, channels, &self.level_left, &self.level_right);
     }
 }
 
@@ -403,9 +603,7 @@ fn raised_cosine(t: f32) -> f32 {
     0.5 - 0.5 * (std::f32::consts::PI * t.clamp(0.0, 1.0)).cos()
 }
 
-fn render_pipeline(
-    level_left: Arc<AtomicU32>,
-    level_right: Arc<AtomicU32>,
+pub(crate) fn new_voice(
     tempo: Arc<TempoParams>,
     sample_rate: u32,
     channels: u16,
@@ -414,8 +612,30 @@ fn render_pipeline(
     let engine = TempoEngine::new(sample_rate, preset);
     let frames = engine.max_feed_ahead_frames() + sample_rate as usize * RING_HEADROOM_SECONDS;
     let (pipe, cons) = new_sample_pipe(frames * channels.max(1) as usize);
-    let state = RenderState::new(cons, pipe.clone(), level_left, level_right, tempo, engine);
+    let state = RenderState::new(cons, pipe.clone(), tempo, engine, sample_rate);
     (state, pipe)
+}
+
+/// One voice as a whole callback, without a mixer.
+#[cfg(test)]
+impl RenderState {
+    fn render(&mut self, data: &mut [f32], channels: u16) {
+        self.begin_callback();
+        self.render_blocks(data, channels as usize);
+        self.finish_callback();
+    }
+}
+
+#[cfg(test)]
+fn render_pipeline(
+    _level_left: Arc<AtomicU32>,
+    _level_right: Arc<AtomicU32>,
+    tempo: Arc<TempoParams>,
+    sample_rate: u32,
+    channels: u16,
+    preset: Preset,
+) -> (RenderState, SamplePipe) {
+    new_voice(tempo, sample_rate, channels, preset)
 }
 
 struct OutputInfo {
@@ -424,9 +644,87 @@ struct OutputInfo {
     epoch: u64,
 }
 
-struct Playhead {
-    start_ms: u64,
-    ack_target: u64,
+/// Everything the commands know about one deck.
+struct DeckState {
+    /// Raised by every transport command, under the engine lock and together with the state it
+    /// describes; the ticker reads both under the same lock.
+    seq: u64,
+    path: Option<String>,
+    duration_ms: u64,
+    /// Where the deck rests. While `stream` is set the deck is wherever that stream has got to.
+    position_ms: f64,
+    stream: Option<StreamStart>,
+    pipe: SamplePipe,
+    tempo: Arc<TempoParams>,
+    /// The callback has the same grid, or has it on the way.
+    grid: Option<Arc<GridTable>>,
+    grids: GridSender,
+    /// Stands in for a slow disk: the decoder holds its first audio back this long.
+    #[cfg(test)]
+    decode_delay: Duration,
+}
+
+impl DeckState {
+    fn new() -> Self {
+        let (pipe, _cons) = new_sample_pipe(UNOPENED_RING_SAMPLES);
+        Self {
+            seq: 0,
+            path: None,
+            duration_ms: 0,
+            position_ms: 0.0,
+            stream: None,
+            pipe,
+            tempo: Arc::new(TempoParams::new()),
+            grid: None,
+            grids: grid_handover(None).0,
+            #[cfg(test)]
+            decode_delay: Duration::ZERO,
+        }
+    }
+
+    fn raise_seq(&mut self) -> u64 {
+        self.seq += 1;
+        self.seq
+    }
+
+    fn set_grid(&mut self, grid: Option<Arc<GridTable>>, stream_generation: u64) {
+        self.grid = grid.clone();
+        self.grids.send(grid, stream_generation);
+    }
+
+    /// `position_ms` inside the track; not a number counts as the start.
+    fn clamp_position(&self, position_ms: f64) -> f64 {
+        let position_ms = position_ms.max(0.0);
+        if self.duration_ms > 0 { position_ms.min(self.duration_ms as f64) } else { position_ms }
+    }
+
+    fn position_now(&self, heard: Heard, sample_rate: u32) -> f64 {
+        let Some(stream) = self.stream else { return self.position_ms };
+        // Until the callback has switched to this stream its count belongs to the last one.
+        let frames = if heard.generation == stream.generation { heard.frames } else { stream.lead_in_frames as f64 };
+        self.clamp_position(stream.position_ms(frames, sample_rate))
+    }
+
+    /// The callback reported this after it had taken in the last command on the deck.
+    fn is_current(&self, heard: Heard) -> bool {
+        heard.grid_revision == self.grids.revision() && self.stream.is_none_or(|s| s.generation == heard.generation)
+    }
+}
+
+/// What a deck is started with.
+struct Start {
+    path: String,
+    position_ms: f64,
+    duration_ms: u64,
+    align: Align,
+    grid: GridChange,
+    /// Back to the track's own tempo and key.
+    fresh: bool,
+}
+
+enum GridChange {
+    Keep,
+    Replace(Option<Arc<GridTable>>),
 }
 
 struct Inner {
@@ -435,21 +733,182 @@ struct Inner {
     output: Option<OutputInfo>,
     output_epoch: Arc<AtomicU64>,
     stream: Option<Box<dyn Any + Send>>,
-    path: Option<String>,
-    duration_ms: u64,
-    position_ms: Arc<AtomicU64>,
-    playing: Arc<AtomicBool>,
-    tick_stop: Arc<AtomicBool>,
-    pipe: SamplePipe,
-    playhead: Playhead,
+    decks: [DeckState; 2],
+    mixer: Arc<MixerControls>,
+    /// Written by the callback of the open output.
+    positions: Arc<Positions>,
     level_left: Arc<AtomicU32>,
     level_right: Arc<AtomicU32>,
-    tempo: Arc<TempoParams>,
+    ticker_running: bool,
+}
+
+impl Inner {
+    fn deck(&self, deck: Deck) -> &DeckState {
+        &self.decks[deck.index()]
+    }
+
+    fn deck_mut(&mut self, deck: Deck) -> &mut DeckState {
+        &mut self.decks[deck.index()]
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.output.as_ref().map_or(1, |o| o.sample_rate)
+    }
+
+    fn position_now(&self, deck: Deck) -> f64 {
+        self.deck(deck).position_now(self.positions.read()[deck.index()], self.sample_rate())
+    }
+
+    /// Stops a deck where it is heard now; it stays loaded.
+    fn halt(&mut self, deck: Deck) {
+        self.mixer.clear_playing(deck);
+        let position_ms = self.position_now(deck);
+        let state = self.deck_mut(deck);
+        state.position_ms = position_ms;
+        state.stream = None;
+        state.pipe.supersede();
+    }
+
+    fn unload(&mut self, deck: Deck) {
+        self.halt(deck);
+        let state = self.deck_mut(deck);
+        state.path = None;
+        state.duration_ms = 0;
+        state.position_ms = 0.0;
+        if !DECKS.into_iter().any(|d| self.mixer.is_playing(d)) {
+            self.silence_meters();
+        }
+    }
+
+    fn silence_meters(&self) {
+        store_f32(&self.level_left, 0.0);
+        store_f32(&self.level_right, 0.0);
+    }
+
+    fn sync_state(&self, deck: Deck) -> SyncState {
+        if self.mixer.master() == deck || !self.mixer.sync_on(deck) {
+            SyncState::Off
+        } else if DECKS.into_iter().all(|d| self.deck(d).grid.is_some()) {
+            SyncState::Locked
+        } else {
+            SyncState::Free
+        }
+    }
+
+    /// Ratio the deck plays at without the phase correction, or is gliding to after a tempo change.
+    /// Half or double time is the callback's choice, except while it has yet to hear of a command
+    /// and for a deck that rests, which may have been moved.
+    fn base_ratio(&self, deck: Deck, heard: [Heard; 2]) -> f64 {
+        let own = self.deck(deck).tempo.target().ratio;
+        if self.sync_state(deck) != SyncState::Locked {
+            return own;
+        }
+        let reported = heard[deck.index()].synced_ratio;
+        let started = self.deck(deck).stream.is_some();
+        let is_current = DECKS.into_iter().all(|d| self.deck(d).is_current(heard[d.index()]));
+        let in_use = Some(reported).filter(|ratio| started && *ratio != 0.0 && is_current);
+        let at = |d: Deck| self.deck(d).position_now(heard[d.index()], self.sample_rate());
+        self.ratio_to_follow(deck, at(deck), at(deck.other()), in_use).unwrap_or(own)
+    }
+
+    /// [`Self::base_ratio`] worked out from the grids at these positions. With the ratio `in_use`,
+    /// half or double time stays as it is there.
+    fn ratio_to_follow(
+        &self,
+        deck: Deck,
+        position_ms: f64,
+        master_position_ms: f64,
+        in_use: Option<f64>,
+    ) -> Option<f64> {
+        let master = self.deck(deck.other());
+        let master_bpm = master.grid.as_ref()?.local_bpm(master_position_ms);
+        let bpm = self.deck(deck).grid.as_ref()?.local_bpm(position_ms);
+        let master_ratio = master.tempo.target().ratio;
+        let same_time = master_bpm * master_ratio / bpm;
+        let multiple = Multiple::nearest(in_use.map_or(same_time, |ratio| same_time / ratio));
+        Some(base_ratio(follower_ratio(master_bpm, master_ratio, bpm, multiple)))
+    }
+
+    /// A deck that stops following plays on at the tempo it follows at. To be called before the
+    /// change, so the callback finds the tempo in place once it sees that.
+    fn keep_synced_tempo(&self, deck: Deck) {
+        if self.sync_state(deck) == SyncState::Locked {
+            self.deck(deck).tempo.set_ratio(self.base_ratio(deck, self.positions.read()));
+        }
+    }
+
+    /// Where a stream has to begin so that the deck starts at `position_ms`, or at the aligned
+    /// place next to it while the other deck plays.
+    fn plan_stream(&self, deck: Deck, position_ms: f64, align: Align, generation: u64) -> StreamStart {
+        let state = self.deck(deck);
+        let plain = StreamStart {
+            generation,
+            start_ms: position_ms,
+            duration_ms: state.duration_ms,
+            align: Align::None,
+            first_beat: 0.0,
+            lead_in_frames: 0,
+            fresh: false,
+            grid_revision: state.grids.revision(),
+        };
+        let other = self.deck(deck.other());
+        let (Some(grid), Some(running)) = (&state.grid, &other.grid) else { return plain };
+        if align == Align::None || !self.mixer.is_playing(deck.other()) {
+            return plain;
+        }
+        let running_now = self.position_now(deck.other());
+        let running_ratio = other.tempo.live_ratio();
+        let TempoTarget { ratio: own, semitones, key_lock } = state.tempo.target();
+        let ratio = match self.sync_state(deck) {
+            SyncState::Locked => self.ratio_to_follow(deck, position_ms, running_now, None).unwrap_or(own),
+            SyncState::Off | SyncState::Free => own,
+        };
+        let warms_up = semitones != 0.0 || key_lock && ratio != 1.0;
+        let lead_ms = START_LEAD_MS + if warms_up { WARM_UP_LEAD_MS } else { 0.0 };
+        let running_then = running_now + lead_ms * running_ratio;
+        let speed = grid.local_bpm(position_ms) * ratio;
+        let rule = StartRule {
+            align,
+            first_beat: grid.beat_coord(position_ms).round(),
+            multiple: Multiple::nearest(running.local_bpm(running_then) * running_ratio / speed),
+        };
+        let start_ms = rule.start_ms(grid, position_ms, running, running_then);
+
+        let sample_rate = self.sample_rate() as f64;
+        let lead_in = (LEAD_IN_MS * sample_rate / 1000.0).max(MIN_LEAD_IN_CHUNKS * CHUNK_FRAMES as f64) * ratio;
+        let first_frame = (start_ms * sample_rate / 1000.0).floor() - lead_in.ceil();
+        StreamStart {
+            start_ms: first_frame * 1000.0 / sample_rate,
+            align,
+            first_beat: rule.first_beat,
+            lead_in_frames: lead_in.ceil() as u64,
+            ..plain
+        }
+    }
+
+    fn deck_tick(&self, deck: Deck, playing: bool, heard: [Heard; 2]) -> DeckTick {
+        let state = self.deck(deck);
+        let unloaded = DeckTick::unloaded(state.seq, self.sync_state(deck));
+        if state.path.is_none() {
+            return unloaded;
+        }
+        let phase_error_ms = if unloaded.sync == SyncState::Locked { heard[deck.index()].phase_error_ms } else { 0.0 };
+        DeckTick {
+            loaded: true,
+            position_ms: state.position_now(heard[deck.index()], self.sample_rate()),
+            duration_ms: state.duration_ms,
+            playing,
+            tempo_ratio: state.tempo.live_ratio() as f32,
+            base_ratio: self.base_ratio(deck, heard) as f32,
+            phase_error_ms: phase_error_ms as f32,
+            ..unloaded
+        }
+    }
 }
 
 pub struct PlaybackEngine {
     backend: Arc<dyn OutputBackend>,
-    inner: Mutex<Inner>,
+    inner: Arc<Mutex<Inner>>,
     hub: Arc<EventHub>,
     device_lost: Arc<AtomicBool>,
     live_threads: Arc<AtomicUsize>,
@@ -463,29 +922,21 @@ impl PlaybackEngine {
     }
 
     pub fn with_backend(backend: Arc<dyn OutputBackend>) -> Self {
-        let (pipe, _cons) = new_sample_pipe(UNOPENED_RING_SAMPLES);
         let engine = Self {
             backend,
-            inner: Mutex::new(Inner {
+            inner: Arc::new(Mutex::new(Inner {
                 config: PlaybackAudioConfig::default(),
                 device_name: None,
                 output: None,
                 output_epoch: Arc::new(AtomicU64::new(0)),
                 stream: None,
-                path: None,
-                duration_ms: 0,
-                position_ms: Arc::new(AtomicU64::new(0)),
-                playing: Arc::new(AtomicBool::new(false)),
-                tick_stop: Arc::new(AtomicBool::new(true)),
-                pipe,
-                playhead: Playhead {
-                    start_ms: 0,
-                    ack_target: 0,
-                },
+                decks: [DeckState::new(), DeckState::new()],
+                mixer: Arc::new(MixerControls::new()),
+                positions: Arc::new(Positions::new()),
                 level_left: Arc::new(AtomicU32::new(0)),
                 level_right: Arc::new(AtomicU32::new(0)),
-                tempo: Arc::new(TempoParams::new()),
-            }),
+                ticker_running: false,
+            })),
             hub: Arc::new(EventHub {
                 events: Mutex::new(None),
             }),
@@ -519,7 +970,7 @@ impl PlaybackEngine {
 
     pub fn set_output_device(&self, name: Option<String>) -> Result<(), CommandError> {
         let mut inner = self.lock();
-        self.stop_locked(&mut inner);
+        self.halt_both(&mut inner);
         inner.device_name = name;
         self.open_output(&mut inner)
     }
@@ -534,7 +985,7 @@ impl PlaybackEngine {
             buffer_frames: buffer_frames.clamp(32, 4096),
         };
         let mut inner = self.lock();
-        self.stop_locked(&mut inner);
+        self.halt_both(&mut inner);
         inner.config = config;
         self.open_output(&mut inner)?;
         Ok(config)
@@ -544,41 +995,49 @@ impl PlaybackEngine {
         Ok(self.lock().config)
     }
 
+    /// Both decks stay loaded where they are, with their grids, so they can go on after the output
+    /// was opened again.
+    fn halt_both(&self, inner: &mut Inner) {
+        for deck in DECKS {
+            inner.halt(deck);
+        }
+        inner.silence_meters();
+    }
+
     /// Drops the old stream first (a device may not allow two streams), then opens a new one.
     /// On failure `output` stays `None` and the next play retries.
     fn open_output(&self, inner: &mut Inner) -> Result<(), CommandError> {
         inner.stream = None;
         inner.output = None;
         let epoch = inner.output_epoch.fetch_add(1, Ordering::SeqCst) + 1;
-        let mut built_pipe = None;
-        let level_left = inner.level_left.clone();
-        let level_right = inner.level_right.clone();
-        let tempo = inner.tempo.clone();
-        let active_epoch = inner.output_epoch.clone();
+        let mut built = None;
+        let outputs = || MixerOutputs {
+            positions: Arc::new(Positions::new()),
+            level_left: inner.level_left.clone(),
+            level_right: inner.level_right.clone(),
+        };
         let mut make_render = |sample_rate: u32, channels: u16| -> RenderFn {
-            let (mut render_state, pipe) = render_pipeline(
-                level_left.clone(),
-                level_right.clone(),
-                tempo.clone(),
-                sample_rate,
-                channels,
-                STRETCH_PRESET,
-            );
-            built_pipe = Some(pipe);
-            let active_epoch = active_epoch.clone();
+            let [(voice_a, pipe_a), (voice_b, pipe_b)] =
+                DECKS.map(|deck| new_voice(inner.deck(deck).tempo.clone(), sample_rate, channels, STRETCH_PRESET));
+            let outputs = outputs();
+            let [(send_a, take_a), (send_b, take_b)] = DECKS.map(|deck| grid_handover(inner.deck(deck).grid.clone()));
+            built = Some(([(pipe_a, send_a), (pipe_b, send_b)], outputs.positions.clone()));
+            let mut mixer =
+                Mixer::new([voice_a, voice_b], [take_a, take_b], inner.mixer.clone(), outputs, sample_rate);
+            let active_epoch = inner.output_epoch.clone();
             Box::new(move |data, channels| {
                 if active_epoch.load(Ordering::SeqCst) != epoch {
                     data.fill(0.0);
                     return;
                 }
-                render_state.render(data, channels);
+                mixer.render(data, channels);
             })
         };
         let hub = self.hub.clone();
         let device_lost = self.device_lost.clone();
         let on_error: OutputErrorFn = Box::new(move |message| {
             device_lost.store(true, Ordering::SeqCst);
-            hub.error(CommandError::new(ErrorKind::AudioOutputUnavailable, format!("Audio output error: {message}")));
+            hub.error(CommandError::new(ErrorKind::AudioOutputUnavailable, format!("Audio output error: {message}")), None);
         });
         let request = OutputRequest {
             device_name: inner.device_name.clone(),
@@ -589,10 +1048,14 @@ impl PlaybackEngine {
             .backend
             .open(&request, &mut make_render, on_error)
             .map_err(|message| CommandError::new(ErrorKind::AudioOutputUnavailable, message))?;
-        let pipe = built_pipe
+        let (pipes, positions) = built
             .ok_or_else(|| CommandError::new(ErrorKind::AudioOutputUnavailable, "Audio backend opened without a renderer"))?;
         self.device_lost.store(false, Ordering::SeqCst);
-        inner.pipe = pipe;
+        for (deck, (pipe, grids)) in inner.decks.iter_mut().zip(pipes) {
+            deck.pipe = pipe;
+            deck.grids = grids;
+        }
+        inner.positions = positions;
         inner.stream = Some(opened.stream);
         inner.output = Some(OutputInfo {
             channels: opened.channels,
@@ -604,7 +1067,7 @@ impl PlaybackEngine {
 
     fn ensure_output(&self, inner: &mut Inner) -> Result<(u32, u16, u64), CommandError> {
         if inner.output.is_none() || self.device_lost.load(Ordering::SeqCst) {
-            self.stop_locked(inner);
+            self.halt_both(inner);
             self.open_output(inner)?;
         }
         let out = inner
@@ -621,7 +1084,24 @@ impl PlaybackEngine {
         position_ms: u64,
         duration_ms_hint: Option<u64>,
     ) -> Result<(), CommandError> {
-        self.hub.set(events.clone());
+        self.deck_play(Deck::A, events, path, position_ms as f64, duration_ms_hint, Align::None, None, false)
+            .map(|_| ())
+    }
+
+    /// Starts or restarts a deck and returns the command's sequence number.
+    #[allow(clippy::too_many_arguments)]
+    pub fn deck_play(
+        &self,
+        deck: Deck,
+        events: Arc<dyn PlaybackEvents>,
+        path: &str,
+        position_ms: f64,
+        duration_ms_hint: Option<u64>,
+        align: Align,
+        grid: Option<Vec<GridBeat>>,
+        fresh: bool,
+    ) -> Result<u64, CommandError> {
+        self.hub.set(events);
         std::fs::metadata(path).map_err(|e| open_error(path, &e))?;
 
         let (_, _, epoch) = {
@@ -639,125 +1119,129 @@ impl PlaybackEngine {
         if !still_current {
             return Err(CommandError::other("Audio output changed while loading; try again"));
         }
-        self.start_locked(&mut inner, events, path.to_string(), position_ms, duration_ms)
+        let same_track = inner.deck(deck).path.as_deref() == Some(path);
+        let grid = if grid.is_some() || !same_track {
+            GridChange::Replace(grid.as_deref().and_then(GridTable::new).map(Arc::new))
+        } else {
+            GridChange::Keep
+        };
+        let start = Start { path: path.to_string(), position_ms, duration_ms, align, grid, fresh };
+        self.start_locked(&mut inner, deck, start)?;
+        Ok(inner.deck_mut(deck).raise_seq())
     }
 
-    fn start_locked(
-        &self,
-        inner: &mut Inner,
-        events: Arc<dyn PlaybackEvents>,
-        path: String,
-        position_ms: u64,
-        duration_ms: u64,
-    ) -> Result<(), CommandError> {
+    /// The order matters to the callback: once it has switched to the new stream it finds the
+    /// tempo, then the grid, then the words that say both are in, then audio.
+    fn start_locked(&self, inner: &mut Inner, deck: Deck, start: Start) -> Result<(), CommandError> {
         let (sample_rate, channels, _) = self.ensure_output(inner)?;
-        inner.tick_stop.store(true, Ordering::SeqCst);
-        let generation = inner.pipe.supersede();
-        let ack_target = inner.pipe.stream_generation.load(Ordering::SeqCst);
-
-        let start_position_ms = if duration_ms > 0 {
-            position_ms.min(duration_ms)
-        } else {
-            position_ms
-        };
-        inner.path = Some(path.clone());
-        inner.duration_ms = duration_ms;
-        inner.position_ms.store(start_position_ms, Ordering::SeqCst);
-        inner.playing.store(true, Ordering::SeqCst);
-        inner.playhead = Playhead {
-            start_ms: start_position_ms,
-            ack_target,
-        };
-
-        // A fresh stop flag per tick thread: the previous one was just set, and sharing a flag
-        // would let a new play reset it before the old thread woke, leaving zombie tickers.
-        let tick_stop = Arc::new(AtomicBool::new(false));
-        inner.tick_stop = tick_stop.clone();
-
-        let start_sample = (start_position_ms as u128)
-            .saturating_mul(sample_rate as u128)
-            .saturating_mul(channels.max(1) as u128)
-            / 1000;
+        let state = inner.deck_mut(deck);
+        let generation = state.pipe.supersede();
+        let ack_target = state.pipe.stream_generation.load(Ordering::SeqCst);
+        if start.fresh {
+            state.tempo.reset();
+        }
+        match start.grid {
+            GridChange::Replace(grid) => state.set_grid(grid, ack_target),
+            GridChange::Keep => state.grids.flush(),
+        }
+        state.path = Some(start.path.clone());
+        state.duration_ms = start.duration_ms;
+        let position_ms = state.clamp_position(start.position_ms);
+        let stream = StreamStart { fresh: start.fresh, ..inner.plan_stream(deck, position_ms, start.align, ack_target) };
+        let state = inner.deck_mut(deck);
+        state.position_ms = position_ms;
+        state.stream = Some(stream);
+        state.pipe.stream_start.write(stream.to_words());
+        let pipe = state.pipe.clone();
+        #[cfg(test)]
+        let delay = state.decode_delay;
+        inner.mixer.set_playing(deck, ack_target);
 
         spawn_decode_thread(DecodeJob {
-            path,
-            start_sample: start_sample as u64,
+            deck,
+            path: start.path,
+            start_sample: start_frame(stream.start_ms.max(0.0), sample_rate) * channels.max(1) as u64,
+            silent_frames: start_frame((-stream.start_ms).max(0.0), sample_rate),
             sample_rate,
             channels,
-            pipe: inner.pipe.clone(),
+            pipe,
             generation,
             ack_target,
             hub: self.hub.clone(),
             guard: ThreadGuard::new(&self.live_threads),
+            #[cfg(test)]
+            delay,
         });
-        spawn_tick_thread(TickContext {
-            events,
-            position_ms: inner.position_ms.clone(),
-            playing: inner.playing.clone(),
-            tick_stop,
-            pipe: inner.pipe.clone(),
-            level_left: inner.level_left.clone(),
-            level_right: inner.level_right.clone(),
-            tempo: inner.tempo.clone(),
-            device_lost: self.device_lost.clone(),
-            duration_ms,
-            start_ms: start_position_ms,
-            ack_target,
-            generation,
-            sample_rate,
-            guard: ThreadGuard::new(&self.live_threads),
-        });
+        if !inner.ticker_running {
+            inner.ticker_running = true;
+            spawn_ticker(Ticker {
+                inner: self.inner.clone(),
+                hub: self.hub.clone(),
+                device_lost: self.device_lost.clone(),
+                guard: ThreadGuard::new(&self.live_threads),
+            });
+        }
         Ok(())
     }
 
-    fn clock_position_ms(&self, inner: &Inner) -> u64 {
-        let rate = inner.output.as_ref().map_or(1, |o| o.sample_rate as u64);
-        clock_position_ms(
-            &inner.pipe,
-            inner.playhead.start_ms,
-            inner.playhead.ack_target,
-            rate,
-            inner.duration_ms,
-        )
+    /// Starts the track that is on the deck again, with its grid, tempo and key.
+    fn restart_locked(
+        &self,
+        inner: &mut Inner,
+        deck: Deck,
+        path: String,
+        position_ms: f64,
+        align: Align,
+    ) -> Result<u64, CommandError> {
+        // The duration established at play() stays, so the playhead and beat-grid timebase is
+        // stable across scrubs.
+        let duration_ms = inner.deck(deck).duration_ms;
+        let start = Start { path, position_ms, duration_ms, align, grid: GridChange::Keep, fresh: false };
+        self.start_locked(inner, deck, start)?;
+        Ok(inner.deck_mut(deck).raise_seq())
     }
 
     /// Stops at the position heard now and returns it (ms), so the UI rests exactly where playback will resume
     /// instead of on the last tick.
     pub fn pause(&self) -> Result<u64, String> {
-        let inner = self.lock();
-        if inner.playing.load(Ordering::SeqCst) {
-            inner
-                .position_ms
-                .store(self.clock_position_ms(&inner), Ordering::SeqCst);
-        }
-        inner.playing.store(false, Ordering::SeqCst);
-        inner.pipe.supersede();
-        Ok(inner.position_ms.load(Ordering::SeqCst))
+        self.deck_pause(Deck::A).map(|paused| paused.position_ms as u64)
+    }
+
+    pub fn deck_pause(&self, deck: Deck) -> Result<PauseResult, String> {
+        let mut inner = self.lock();
+        inner.halt(deck);
+        let state = inner.deck_mut(deck);
+        Ok(PauseResult { position_ms: state.position_ms, seq: state.raise_seq() })
     }
 
     pub fn resume(&self, events: Arc<dyn PlaybackEvents>) -> Result<(), CommandError> {
-        self.hub.set(events.clone());
+        self.hub.set(events);
         let mut inner = self.lock();
-        let Some(path) = inner.path.clone() else {
+        let Some(path) = inner.deck(Deck::A).path.clone() else {
             return Ok(());
         };
-        let position_ms = inner.position_ms.load(Ordering::SeqCst);
-        let duration_ms = inner.duration_ms;
-        if position_ms >= duration_ms && duration_ms > 0 {
+        let position_ms = inner.position_now(Deck::A);
+        let duration_ms = inner.deck(Deck::A).duration_ms;
+        if duration_ms > 0 && position_ms >= duration_ms as f64 {
             return Ok(());
         }
-        self.start_locked(&mut inner, events, path, position_ms, duration_ms)
+        self.restart_locked(&mut inner, Deck::A, path, position_ms, Align::None).map(|_| ())
     }
 
     pub fn set_position(&self, position_ms: u64) -> Result<(), String> {
-        let inner = self.lock();
-        let clamped = if inner.duration_ms > 0 {
-            position_ms.min(inner.duration_ms)
-        } else {
-            position_ms
-        };
-        inner.position_ms.store(clamped, Ordering::SeqCst);
-        Ok(())
+        self.deck_set_position(Deck::A, position_ms as f64).map(|_| ())
+    }
+
+    /// Moves a paused deck; one that plays stays where it is, `deck_seek` moves that.
+    pub fn deck_set_position(&self, deck: Deck, position_ms: f64) -> Result<u64, String> {
+        let mut inner = self.lock();
+        let playing = inner.mixer.is_playing(deck);
+        let state = inner.deck_mut(deck);
+        if !playing {
+            state.position_ms = state.clamp_position(position_ms);
+            state.stream = None;
+        }
+        Ok(state.raise_seq())
     }
 
     pub fn seek(
@@ -765,54 +1249,104 @@ impl PlaybackEngine {
         events: Arc<dyn PlaybackEvents>,
         position_ms: u64,
     ) -> Result<(), CommandError> {
-        self.hub.set(events.clone());
+        self.deck_seek(Deck::A, events, position_ms as f64, Align::None).map(|_| ())
+    }
+
+    pub fn deck_seek(
+        &self,
+        deck: Deck,
+        events: Arc<dyn PlaybackEvents>,
+        position_ms: f64,
+        align: Align,
+    ) -> Result<u64, CommandError> {
+        self.hub.set(events);
         let mut inner = self.lock();
-        let Some(path) = inner.path.clone() else {
-            return Ok(());
+        let Some(path) = inner.deck(deck).path.clone() else {
+            return Ok(inner.deck_mut(deck).raise_seq());
         };
-        // Reuse the duration established at play() so the playhead/beat-grid timebase stays
-        // stable across scrubs.
-        let duration_ms = inner.duration_ms;
-        self.start_locked(&mut inner, events, path, position_ms, duration_ms)
+        self.restart_locked(&mut inner, deck, path, position_ms, align)
     }
 
     /// Unloading a track also drops its tempo and key shift, like ejecting on a CDJ.
     pub fn stop(&self) -> Result<(), String> {
+        self.deck_stop(Deck::A).map(|_| ())
+    }
+
+    pub fn deck_stop(&self, deck: Deck) -> Result<u64, String> {
         let mut inner = self.lock();
-        self.stop_locked(&mut inner);
-        inner.tempo.reset();
-        Ok(())
+        if inner.mixer.is_playing(deck.other()) {
+            inner.keep_synced_tempo(deck.other());
+        }
+        inner.unload(deck);
+        inner.mixer.hand_master_over_from(deck);
+        let state = inner.deck_mut(deck);
+        state.tempo.reset();
+        state.set_grid(None, 0);
+        Ok(state.raise_seq())
     }
 
     pub fn set_tempo(&self, ratio: f64) {
-        self.lock().tempo.set_ratio(ratio);
+        self.deck_set_tempo(Deck::A, ratio);
+    }
+
+    pub fn deck_set_tempo(&self, deck: Deck, ratio: f64) {
+        self.lock().deck(deck).tempo.set_ratio(ratio);
     }
 
     pub fn set_key_shift(&self, semitones: f64) {
-        self.lock().tempo.set_semitones(semitones);
+        self.deck_set_key_shift(Deck::A, semitones);
+    }
+
+    pub fn deck_set_key_shift(&self, deck: Deck, semitones: f64) {
+        self.lock().deck(deck).tempo.set_semitones(semitones);
     }
 
     pub fn set_key_lock(&self, on: bool) {
-        self.lock().tempo.set_key_lock(on);
+        self.deck_set_key_lock(Deck::A, on);
     }
 
-
-    fn stop_locked(&self, inner: &mut Inner) {
-        inner.tick_stop.store(true, Ordering::SeqCst);
-        inner.pipe.supersede();
-        inner.path = None;
-        inner.duration_ms = 0;
-        inner.position_ms.store(0, Ordering::SeqCst);
-        inner.playing.store(false, Ordering::SeqCst);
-        inner.level_left.store(0, Ordering::Relaxed);
-        inner.level_right.store(0, Ordering::Relaxed);
+    pub fn deck_set_key_lock(&self, deck: Deck, on: bool) {
+        self.lock().deck(deck).tempo.set_key_lock(on);
     }
 
-    /// Stops playback and waits for the decode and tick threads to exit.
+    pub fn deck_set_grid(&self, deck: Deck, beats: &[GridBeat]) {
+        let grid = GridTable::new(beats).map(Arc::new);
+        self.lock().deck_mut(deck).set_grid(grid, 0);
+    }
+
+    pub fn deck_set_sync(&self, deck: Deck, on: bool) {
+        let inner = self.lock();
+        if !on {
+            inner.keep_synced_tempo(deck);
+        }
+        inner.mixer.set_sync_on(deck, on);
+    }
+
+    pub fn mixer_set_master(&self, deck: Deck) {
+        let inner = self.lock();
+        inner.keep_synced_tempo(deck);
+        inner.mixer.set_master(deck);
+    }
+
+    pub fn mixer_set_crossfader(&self, value: f64, ramp_ms: Option<f64>) {
+        self.lock().mixer.set_crossfader(value, ramp_ms);
+    }
+
+    pub fn mixer_set_filter(&self, deck: Deck, value: f64) {
+        self.lock().mixer.set_filter(deck, value);
+    }
+
+    pub fn mixer_swap_filters(&self) {
+        self.lock().mixer.swap_filters();
+    }
+
+    /// Stops playback and waits for the decoders and the ticker to exit.
     pub fn shutdown(&self, timeout: Duration) -> bool {
         {
             let mut inner = self.lock();
-            self.stop_locked(&mut inner);
+            for deck in DECKS {
+                inner.unload(deck);
+            }
             inner.stream = None;
             inner.output = None;
         }
@@ -833,23 +1367,10 @@ impl Drop for PlaybackEngine {
     }
 }
 
-fn clock_position_ms(
-    pipe: &SamplePipe,
-    start_ms: u64,
-    ack_target: u64,
-    sample_rate: u64,
-    duration_ms: u64,
-) -> u64 {
-    let position = if pipe.ack_generation.load(Ordering::Acquire) == ack_target {
-        start_ms + pipe.frames_played.load(Ordering::Relaxed) * 1000 / sample_rate.max(1)
-    } else {
-        start_ms
-    };
-    if duration_ms > 0 {
-        position.min(duration_ms)
-    } else {
-        position
-    }
+/// First device frame of a position. The nudge keeps a position that came from a frame count on
+/// that frame, where the division left it a hair below.
+fn start_frame(position_ms: f64, sample_rate: u32) -> u64 {
+    (position_ms * sample_rate as f64 / 1000.0 + 1e-6) as u64
 }
 
 struct CpalBackend;
@@ -939,8 +1460,8 @@ fn load_f32(atom: &AtomicU32) -> f32 {
     f32::from_bits(atom.load(Ordering::Relaxed))
 }
 
-/// Fast attack on peaks from the output callback; release happens on the tick thread.
-fn attack_meter_levels(data: &[f32], channels: u16, left: &AtomicU32, right: &AtomicU32) {
+/// Fast attack on peaks from the output callback; release happens in the ticker.
+pub(crate) fn attack_meter_levels(data: &[f32], channels: u16, left: &AtomicU32, right: &AtomicU32) {
     let ch = channels.max(1) as usize;
     let mut pk_l = 0.0f32;
     let mut pk_r = 0.0f32;
@@ -1099,15 +1620,18 @@ fn push_frames(
         };
         samples = &samples[pushed..];
         if !samples.is_empty() {
-            thread::sleep(Duration::from_micros(500));
+            thread::sleep(RING_FULL_POLL);
         }
     }
     Ok(true)
 }
 
 struct DecodeJob {
+    deck: Deck,
     path: String,
     start_sample: u64,
+    /// Silence before the audio, for a lead-in that begins before the track does.
+    silent_frames: u64,
     sample_rate: u32,
     channels: u16,
     pipe: SamplePipe,
@@ -1115,13 +1639,17 @@ struct DecodeJob {
     ack_target: u64,
     hub: Arc<EventHub>,
     guard: ThreadGuard,
+    #[cfg(test)]
+    delay: Duration,
 }
 
 fn spawn_decode_thread(job: DecodeJob) {
     thread::spawn(move || {
         let DecodeJob {
+            deck,
             path,
             start_sample,
+            silent_frames,
             sample_rate,
             channels,
             pipe,
@@ -1129,8 +1657,16 @@ fn spawn_decode_thread(job: DecodeJob) {
             ack_target,
             hub,
             guard: _guard,
+            #[cfg(test)]
+            delay,
         } = job;
         let result = catch_unwind(AssertUnwindSafe(|| {
+            #[cfg(test)]
+            thread::sleep(delay);
+            let silence = vec![0.0; silent_frames as usize * channels as usize];
+            if !push_frames(&pipe, generation, ack_target, channels as usize, &silence)? {
+                return Ok(DecodeOutcome::Superseded);
+            }
             run_decode(
                 &path,
                 start_sample,
@@ -1148,7 +1684,7 @@ fn spawn_decode_thread(job: DecodeJob) {
         };
         if pipe.decode_generation.load(Ordering::SeqCst) == generation {
             if let Some(error) = failure {
-                hub.error(error);
+                hub.error(error, Some(deck));
             }
             pipe.ended_generation.store(generation, Ordering::Release);
         }
@@ -1400,68 +1936,72 @@ fn map_channels(samples: &[f32], in_channels: usize, out_channels: usize, out: &
     }
 }
 
-struct TickContext {
-    events: Arc<dyn PlaybackEvents>,
-    position_ms: Arc<AtomicU64>,
-    playing: Arc<AtomicBool>,
-    tick_stop: Arc<AtomicBool>,
-    pipe: SamplePipe,
-    level_left: Arc<AtomicU32>,
-    level_right: Arc<AtomicU32>,
-    tempo: Arc<TempoParams>,
+/// The one thread that reports to the app. It runs while a deck plays or the meters fall and ends
+/// itself; the next play starts a new one.
+struct Ticker {
+    inner: Arc<Mutex<Inner>>,
+    hub: Arc<EventHub>,
     device_lost: Arc<AtomicBool>,
-    duration_ms: u64,
-    start_ms: u64,
-    ack_target: u64,
-    generation: u64,
-    sample_rate: u32,
     guard: ThreadGuard,
 }
 
-fn spawn_tick_thread(ctx: TickContext) {
+fn spawn_ticker(ticker: Ticker) {
     thread::spawn(move || {
-        let _guard = &ctx.guard;
-        let rate = ctx.sample_rate.max(1) as u64;
-        while !ctx.tick_stop.load(Ordering::SeqCst) {
+        let _guard = &ticker.guard;
+        loop {
             thread::sleep(TICK_INTERVAL);
-            if ctx.tick_stop.load(Ordering::SeqCst) {
-                break;
+            let (tick, go_on) = next_tick(
+                &mut lock_ignoring_poison(&ticker.inner),
+                ticker.device_lost.load(Ordering::SeqCst),
+            );
+            if let Some(tick) = tick {
+                ticker.hub.tick(tick);
             }
-            if ctx.playing.load(Ordering::SeqCst) {
-                let next = clock_position_ms(
-                    &ctx.pipe,
-                    ctx.start_ms,
-                    ctx.ack_target,
-                    rate,
-                    ctx.duration_ms,
-                );
-                ctx.position_ms.store(next, Ordering::SeqCst);
-                let reached_end = ctx.duration_ms > 0 && next >= ctx.duration_ms;
-                let drained = ctx.pipe.drained_generation.load(Ordering::Acquire) == ctx.generation
-                    && ctx.pipe.ack_generation.load(Ordering::Acquire) == ctx.ack_target;
-                if reached_end || drained || ctx.device_lost.load(Ordering::SeqCst) {
-                    ctx.playing.store(false, Ordering::SeqCst);
-                }
-                release_meter_levels(&ctx.level_left, &ctx.level_right, 0.78);
-            } else {
-                release_meter_levels(&ctx.level_left, &ctx.level_right, 0.55);
-            }
-            let playing = ctx.playing.load(Ordering::SeqCst);
-            let level_left = load_f32(&ctx.level_left);
-            let level_right = load_f32(&ctx.level_right);
-            ctx.events.tick(PlaybackTick {
-                position_ms: ctx.position_ms.load(Ordering::SeqCst),
-                duration_ms: ctx.duration_ms,
-                playing,
-                level_left,
-                level_right,
-                tempo_ratio: ctx.tempo.live_ratio() as f32,
-            });
-            if !playing && level_left == 0.0 && level_right == 0.0 {
+            if !go_on {
                 break;
             }
         }
     });
+}
+
+/// Both decks as they are now, and whether the ticker has to go on. All of it is read under the
+/// engine lock, so a sequence number never comes with the state before its command.
+fn next_tick(inner: &mut Inner, device_lost: bool) -> (Option<PlaybackTick>, bool) {
+    if device_lost {
+        for deck in DECKS {
+            if inner.mixer.is_playing(deck) {
+                inner.halt(deck);
+            }
+        }
+    }
+    if inner.decks.iter().all(|d| d.path.is_none()) {
+        inner.silence_meters();
+        inner.ticker_running = false;
+        return (None, false);
+    }
+    for deck in &mut inner.decks {
+        deck.grids.flush();
+    }
+    // The flags before the positions: the callback publishes a track's last position first.
+    let playing = DECKS.map(|deck| inner.mixer.is_playing(deck));
+    let heard = inner.positions.read();
+    let any_playing = playing.contains(&true);
+    release_meter_levels(&inner.level_left, &inner.level_right, if any_playing { 0.78 } else { 0.55 });
+    let level_left = load_f32(&inner.level_left);
+    let level_right = load_f32(&inner.level_right);
+    let [a, b] = DECKS.map(|deck| inner.deck_tick(deck, playing[deck.index()], heard));
+    inner.ticker_running = any_playing || level_left != 0.0 || level_right != 0.0;
+    let tick = PlaybackTick {
+        position_ms: a.position_ms as u64,
+        duration_ms: a.duration_ms,
+        playing: a.playing,
+        level_left,
+        level_right,
+        tempo_ratio: a.tempo_ratio,
+        decks: DeckTicks { a, b },
+        master: inner.mixer.master(),
+    };
+    (Some(tick), inner.ticker_running)
 }
 
 #[tauri::command]
@@ -1580,9 +2120,25 @@ pub fn playback_set_output_device(
 mod tests;
 
 #[cfg(test)]
+#[path = "mixer_tests.rs"]
+mod mixer_tests;
+
+#[cfg(test)]
+#[path = "sync_tests.rs"]
+mod sync_tests;
+
+#[cfg(test)]
 #[path = "tempo_tests.rs"]
 mod tempo_tests;
 
 #[cfg(test)]
 #[path = "tempo_lab.rs"]
 mod tempo_lab;
+
+#[cfg(test)]
+#[path = "deck_lab.rs"]
+mod deck_lab;
+
+#[cfg(test)]
+#[path = "app_bridge.rs"]
+mod app_bridge;

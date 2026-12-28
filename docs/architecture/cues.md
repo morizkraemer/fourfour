@@ -68,7 +68,20 @@ the track has an analysis. `set_beat_grid` now also sets `grid_locked`. `get_ana
 `edits.grid_locked` or the imported `grid_locked` is set, and restores locked cues (user list first, then imported).
 So background re-analysis, "Analyze selection" and the Rekordbox merge path leave edited data alone.
 `release_user_edits(track_id)` hands a track back to the analyser (the imported counterpart is
-`release_imported_locks`). There is no UI for it yet; a "Reset grid and cues" action is the obvious one.
+`release_imported_locks`).
+
+Every grid tool locks: a nudge, shift or Set 1 through `set_beat_grid`, and a typed, halved, doubled or tapped BPM
+through `rescale_beat_grid` (which locks the BPM too). Reset, in a deck's grid row and in the track BPM popup, gives the
+grid and BPM back: `resetTrackFieldToAnalyzed(id, 'bpm')` in the app calls `release_user_bpm` (both locks, the grid's
+offset and its anchor) and analyses the track again. Edits are saved 400 ms after the last one, and a write that came
+after the release would lock the track again. So Reset first drops what is still waiting for that track and waits for a
+write already on its way. If it dropped something, rows and decks go back to the stored grid and BPM right then, so they
+are right even when the new analysis fails. Until that lands the deck keeps playing by the stored grid; an edit made in
+that time locks the grid again and wins.
+
+Waiting grid and BPM edits are written at once when a deck loads another track or is ejected, and before a finished
+analysis is read. An analysis read while the grid was being edited is read again. Edits of a track removed from the
+library are dropped.
 
 Tests (`pioneer-library`, `pioneer-test-ui`): cue CRUD with name, colour, loop and reopen; rejected lists change
 nothing; user edits survive re-analysis and are released again; an untouched track is replaced by re-analysis;
@@ -88,8 +101,9 @@ imported cues show names until edited and the edit then wins over the import; pa
   (A to H, taken pads disabled), remove pad and delete are in the right click menu only (double click does nothing).
   Hovering a row highlights its marker on the waveform and the other way round. Markers live in a 12 px lane above the
   waveform: a thin line down through it, a small flag (pad letter) for padded cues, a triangle for the others.
-- Big player: pads A to H (filled with the cue colour when set; click sets or jumps and plays; right click edits),
-  `+` for a cue without a pad, markers with the slot letter on the zoom view, lines on the overview, dots on the compact strip.
+- Big player, per deck: a chip for each hot cue that is set (click jumps and plays, right click edits, Alt-click deletes),
+  `+` for the next free one, one stepper for the memory cues. Markers with the slot letter on the zoom view, lines on the
+  overview, dots on the compact strip.
 - CUE button (`lib/cueButton.ts`, a pure state machine): paused, press sets the cue point at the playhead and plays
   while held, release returns to the cue point and pauses; playing, press returns to the cue point and pauses;
   pressing play while CUE is held keeps playing. The cue point on load is the first memory cue, else the start. It is
@@ -144,7 +158,8 @@ Items 1–3 fixed on branch wu-writer (2026-10-27): names, colours, loop type an
 ## Verification
 
 `cargo test --workspace` (library cue tests, payload test), `npm test` (cue model, CUE state machine, store, chip
-labels, shortcuts), and `app/perf/cues-walkthrough.mjs`: headless Chromium against the Vite dev server in mock mode.
-It sets, jumps, renames, recolours and deletes hot cues (including Shift+1 to 8, a full set of eight, and a refused
-ninth), adds and deletes memory cues, checks marker pixels on the big and compact players, runs the CUE button
-sequence, reloads and reselects. 0 console errors.
+labels, shortcuts), and in headless Chromium in mock mode `app/smoke/transition-walk.spec.ts` (CUE hold, moving a hot
+cue by its flag, memory cues, the hot cue keys) and `app/smoke/inspector-cues.spec.ts`. The original walk (its script
+went with the old big player) set, jumped to, renamed, recoloured and deleted hot cues (including Shift+1 to 8, a full
+set of eight, and a refused ninth), added and deleted memory cues, checked marker pixels on the big and compact
+players, ran the CUE button sequence, reloaded and reselected. 0 console errors.

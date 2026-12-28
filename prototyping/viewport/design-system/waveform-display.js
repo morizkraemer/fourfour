@@ -22,6 +22,13 @@
  *                compact (playhead jumps on the full-track preview). Zoom:
  *                Rekordbox-style playhead locked at centre while the waveform
  *                scrolls; horizontal drag scrubs, wheel zooms.
+ *
+ * For two decks on screen (all optional, the defaults are the behaviour above):
+ *   overview: false   expanded without the overview bar, the zoom lane fills the height. Without `bands` the lane is an
+ *                     empty deck: the beats of the data as faint lines, a centre line and the playhead.
+ *   setVisibleMs(ms)  the zoom lane's span in wall-clock milliseconds; the lane shows ms x rate of the track, so lanes
+ *                     with the same value scroll at the same pixel speed whatever the track length or tempo.
+ *   timeLabels: false, setViewportBox()   a compact strip as the overview of such a lane.
  */
 import { drawBandRange, dimPlayed, ink, paletteVersion, wavePalette } from './waveform-render.js';
 import { ZOOM_LOOK, paintSampleDots, paintZoom } from './waveform-zoom.js';
@@ -38,6 +45,13 @@ const COMPACT_DECAY = 0.88;
 const ZOOM_DECAY = 0.86;
 const MAX_ZOOM = 512.0;
 const MIN_VISIBLE_MS = 4;
+const MAX_VISIBLE_MS = 600000;
+const DEFAULT_VISIBLE_MS = 5000;
+const EMPTY_LANE_GRID = { gridBar: 0.14, gridBeat: 0.045, gridEighth: 0, gridSixteenth: 0 };
+const EMPTY_LANE_CENTRE_ALPHA = 0.1;
+const EMPTY_LANE_PLAYHEAD_ALPHA = 0.55;
+const CUE_DOT_FROM_HEIGHT_PX = 24;
+const VIEWPORT_BOX_MIN_PX = 3;
 const FINE_TICK_MS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 const TICKS_ACROSS = 8;
 const DETAIL_BELOW_COLUMNS_PER_PIXEL = 2;
@@ -67,7 +81,9 @@ export default class WaveformDisplay {
      * `paint: 'frame'` draws data changes (setData, setDetailBands, setCues, setBeats, a paused playhead) once in the
      * next animation frame instead of on every call, so a mount that sets everything at once paints once, outside the
      * caller's task. The default paints synchronously.
-     * @param {{ mode?: 'compact' | 'expanded', paint?: 'sync' | 'frame', onSeek?: (frac: number) => void, onCueMove?: (key: string, timeMs: number) => void }} [options]
+     * `overview: false` leaves the overview bar out (expanded), `timeLabels: false` the time labels.
+     * `onVisibleMsChange` hears the zoom view's span in wall-clock milliseconds after a wheel or button zoom.
+     * @param {{ mode?: 'compact' | 'expanded', paint?: 'sync' | 'frame', overview?: boolean, timeLabels?: boolean, viewport?: { startFrac: number, endFrac: number } | null, onSeek?: (frac: number) => void, onCueMove?: (key: string, timeMs: number) => void, onVisibleMsChange?: (ms: number) => void }} [options]
      */
     constructor(container, options = {}) {
         this._container = container;
@@ -77,6 +93,13 @@ export default class WaveformDisplay {
         this._lockPlayhead = this._mode === 'expanded';
         if (options.onSeek) this.onSeek = options.onSeek;
         if (options.onCueMove) this.onCueMove = options.onCueMove;
+        if (options.onVisibleMsChange) this.onVisibleMsChange = options.onVisibleMsChange;
+        this._hasOverview = options.overview !== false;
+        this._timeLabels = options.timeLabels !== false;
+        this._visibleMs = null;
+        this._rate = 1;
+        this._viewportBox = options.viewport ?? null;
+        this._viewportBoxEl = null;
         this._cueSnap = null;
         this._selectedCue = null;
         this._cueDrag = null;
@@ -91,7 +114,7 @@ export default class WaveformDisplay {
         this._overviewCanvas.className = 'waveform-display__overview';
         const overviewWrap = document.createElement('div');
         overviewWrap.style.cssText = 'position:relative;flex-shrink:0;';
-        if (this._mode === 'compact') overviewWrap.style.display = 'none';
+        if (!this._showsOverview()) overviewWrap.style.display = 'none';
         this._overviewWrap = overviewWrap;
         overviewWrap.appendChild(this._overviewCanvas);
         this._overviewPlayhead = document.createElement('div');
@@ -113,6 +136,7 @@ export default class WaveformDisplay {
         this._playedMask.style.cssText =
             'position:absolute;top:0;bottom:0;left:0;width:100%;background:var(--ff-wave-dim);pointer-events:none;display:none';
         zoomWrap.appendChild(this._playedMask);
+        this._zoomWrap = zoomWrap;
 
         this._wrapper.appendChild(overviewWrap);
         this._wrapper.appendChild(zoomWrap);
@@ -205,16 +229,22 @@ export default class WaveformDisplay {
         if (next === this._mode) return;
         this._mode = next;
         this._lockPlayhead = next === 'expanded';
-        this._overviewWrap.style.display = next === 'compact' ? 'none' : '';
+        this._overviewWrap.style.display = this._showsOverview() ? '' : 'none';
         if (next === 'compact') {
             this._zoom = 1.0;
             this._offset = 0.0;
+        } else if (this._visibleMs !== null) {
+            this._fitSpan();
         }
         this._render();
         this._updatePlayheadOverlay();
     }
 
-    /** Replace data and re-render. Resets zoom and scroll position. */
+    /**
+     * Replace data and re-render. Resets zoom and scroll position (a span fixed with setVisibleMs stays).
+     * @param {any} data
+     * @param {number} [playheadFrac]
+     */
     setData(data, playheadFrac = undefined) {
         this._data = data;
         this._selectedCue = null;
@@ -311,8 +341,83 @@ export default class WaveformDisplay {
         if (this._mode === 'compact') return 1.0;
         const dur = this._data?.duration_ms;
         if (!dur) return 1.0;
-        const TARGET_VISIBLE_MS = 5000;
-        return Math.max(1.0, Math.min(this._maxZoom(), dur / TARGET_VISIBLE_MS));
+        if (this._visibleMs !== null) return dur / (this._visibleMs * this._rate);
+        return Math.max(1.0, Math.min(this._maxZoom(), dur / DEFAULT_VISIBLE_MS));
+    }
+
+    _showsOverview() {
+        return this._mode !== 'compact' && this._hasOverview;
+    }
+
+    /** The whole track fills the zoom view and the playhead travels across it (never with a fixed span). */
+    _showsWholeTrack() {
+        return this._zoom <= 1.0 && this._visibleMs === null;
+    }
+
+    /** Zoom and scroll position from the fixed span; the zoom may go below 1 when the span is longer than the track. */
+    _fitSpan() {
+        this._zoom = this._defaultZoom();
+        if (this._lockPlayhead) this._offset = this._centeredOffset();
+    }
+
+    /**
+     * Fix the span of the zoom view to `ms` wall-clock milliseconds (null: back to a zoom relative to the track's length).
+     * The view then shows ms x rate of the track with the playhead always centred, also for a track shorter than that,
+     * and setData keeps the span. Does not call `onVisibleMsChange`.
+     */
+    setVisibleMs(ms) {
+        const next = ms > 0 && Number.isFinite(ms) ? Math.max(MIN_VISIBLE_MS, Math.min(MAX_VISIBLE_MS, ms)) : null;
+        if (next === this._visibleMs) return;
+        this._visibleMs = next;
+        if (this._mode === 'compact') return;
+        if (next === null) {
+            this._zoom = Math.max(1.0, Math.min(this._maxZoom(), this._zoom));
+            this._offset = this._centeredOffset();
+        } else {
+            this._fitSpan();
+        }
+        this._invalidate();
+    }
+
+    /** The span of the zoom view in wall-clock milliseconds, fixed or not; null without a track. */
+    getVisibleMs() {
+        if (this._visibleMs !== null) return this._visibleMs;
+        const dur = this._data?.duration_ms;
+        return dur ? dur / this._zoom / this._rate : null;
+    }
+
+    /** The part of the track ({ startFrac, endFrac }) a zoom lane elsewhere shows, drawn as a box on the compact strip; null hides it. */
+    setViewportBox(box) {
+        this._viewportBox = box ? { startFrac: box.startFrac, endFrac: box.endFrac } : null;
+        this._updateViewportBox();
+    }
+
+    _updateViewportBox() {
+        const box = this._mode === 'compact' ? this._viewportBox : null;
+        const w = box ? this._canvasSize(this._zoomCanvas).w : 0;
+        const from = box ? Math.max(0, Math.min(1, box.startFrac)) * w : 0;
+        const to = box ? Math.max(0, Math.min(1, box.endFrac)) * w : 0;
+        if (!(to > from)) {
+            if (this._viewportBoxEl) this._hidePlayhead(this._viewportBoxEl);
+            return;
+        }
+        let el = this._viewportBoxEl;
+        if (!el) {
+            el = document.createElement('div');
+            el.className = 'waveform-display__viewport';
+            el.style.cssText = 'position:absolute;top:0;bottom:0;left:0;box-sizing:border-box;pointer-events:none;z-index:1;'
+                + 'background:rgba(var(--ff-wave-ink,255,255,255),0.08);border:1px solid rgba(var(--ff-wave-ink,255,255,255),0.3)';
+            this._zoomWrap.appendChild(el);
+            this._viewportBoxEl = el;
+        }
+        if (el.style.display !== 'block') el.style.display = 'block';
+        const snap = (px) => Math.round(px * devicePixelRatio) / devicePixelRatio;
+        const width = `${snap(Math.max(VIEWPORT_BOX_MIN_PX, to - from))}px`;
+        if (el.style.width !== width) el.style.width = width;
+        const x = snap(Math.max(0, Math.min(w - parseFloat(width), (from + to - parseFloat(width)) / 2)));
+        if (this._playheadX.get(el) === x) return;
+        this._playheadX.set(el, x);
+        this._moveTo(el, x);
     }
 
 /** Clear to empty state. */
@@ -330,7 +435,7 @@ export default class WaveformDisplay {
     // [0, 1-visible] so the head stays dead-centre at the track ends (blank
     // space shows beyond the edges, Rekordbox-style).
     _centeredOffset() {
-        if (this._zoom <= 1.0) return 0;
+        if (this._showsWholeTrack()) return 0;
         const frac = this._playheadFrac < 0 ? 0 : this._playheadFrac;
         return frac - 0.5 / this._zoom;
     }
@@ -346,7 +451,7 @@ export default class WaveformDisplay {
      * is smoothly interpolated up to the display refresh rate.
      */
     setPlayhead(frac) {
-        this.setTransport(this._playing, frac);
+        this.setTransport(this._playing, frac, this._rate);
     }
 
     /** Tell the engine whether the transport is playing (drives interpolation). */
@@ -354,14 +459,17 @@ export default class WaveformDisplay {
         const frac = this._phTarget >= 0
             ? this._phTarget
             : (this._playheadFrac >= 0 ? this._playheadFrac : 0);
-        this.setTransport(playing, frac);
+        this.setTransport(playing, frac, this._rate);
     }
 
     /**
      * Atomic play-state + position update. Prefer this over separate setPlaying /
      * setPlayhead so play/pause transitions don't fight each other across effects.
+     * `rate` is the tempo the track plays at (1 = as recorded): the playhead runs at it between reports, and with a
+     * fixed span it scales the zoom view. Pass the steady tempo, not one with a momentary sync correction in it.
      */
-    setTransport(playing, frac) {
+    setTransport(playing, frac, rate = 1) {
+        this._setRate(rate);
         if (this._scrubbing) return;
         this._playing = !!playing;
 
@@ -393,8 +501,17 @@ export default class WaveformDisplay {
             this._clock.start((this._phClock >= 0 ? this._phClock : frac) * durationMs, this._now());
             if (this._phClock < 0) this._phClock = frac;
         }
-        this._clock.report(frac * durationMs, this._now());
+        this._clock.report(frac * durationMs, this._now(), this._rate);
         this._startInterp();
+    }
+
+    _setRate(rate) {
+        const next = rate > 0 && Number.isFinite(rate) ? rate : 1;
+        if (next === this._rate) return;
+        this._rate = next;
+        if (this._visibleMs === null || this._mode === 'compact') return;
+        this._fitSpan();
+        this._render();
     }
 
     _now() {
@@ -499,7 +616,7 @@ export default class WaveformDisplay {
             return;
         }
         if (this._mode !== 'compact') {
-            this._showPlayhead(this._overviewPlayhead, frac, this._overviewCanvas);
+            if (this._hasOverview) this._showPlayhead(this._overviewPlayhead, frac, this._overviewCanvas);
             this._hidePlayhead(this._playedMask);
         } else {
             this._showPlayedMask(frac);
@@ -532,16 +649,32 @@ export default class WaveformDisplay {
     /** Set zoom, re-centring on the playhead (expanded) or clamping (free). */
     _applyZoom(next) {
         if (this._mode === 'compact') return;
+        if (this._visibleMs !== null) {
+            this._changeSpan((this._visibleMs * this._zoom) / next);
+            return;
+        }
         this._zoom = Math.max(1.0, Math.min(this._maxZoom(), next));
         this._offset = this._lockPlayhead ? this._centeredOffset() : this._clampOffset(this._offset);
         this._render();
         this._updatePlayheadOverlay();
         if (this.onViewportChange) this.onViewportChange(this._zoom, this._offset);
+        const visibleMs = this.getVisibleMs();
+        if (this.onVisibleMsChange && visibleMs !== null) this.onVisibleMsChange(visibleMs);
+    }
+
+    /** A zoom gesture on a fixed span: apply it here and report it, so the other lanes can follow. */
+    _changeSpan(ms) {
+        const before = this._visibleMs;
+        this.setVisibleMs(ms);
+        if (this._visibleMs !== before && this.onVisibleMsChange) this.onVisibleMsChange(this._visibleMs);
     }
 
     zoomIn()    { this._applyZoom(this._zoom * 1.5); }
     zoomOut()   { this._applyZoom(this._zoom / 1.5); }
-    resetZoom() { this._applyZoom(this._defaultZoom()); }
+    resetZoom() {
+        if (this._mode !== 'compact' && this._visibleMs !== null) this._changeSpan(DEFAULT_VISIBLE_MS);
+        else this._applyZoom(this._defaultZoom());
+    }
 
     /** Milliseconds of track under one CSS pixel of the zoom view (0 before data or layout). */
     msPerPixel() {
@@ -564,7 +697,7 @@ export default class WaveformDisplay {
         if (this._sizeObserver) this._sizeObserver.disconnect();
         this._themeObserver.disconnect();
         this._unbindEvents();
-        for (const el of [this._overviewPlayhead, this._zoomPlayhead, this._playedMask]) this._slides.get(el)?.cancel();
+        for (const el of [this._overviewPlayhead, this._zoomPlayhead, this._playedMask, this._viewportBoxEl]) this._slides.get(el)?.cancel();
         this._wrapper.remove();
     }
 
@@ -580,6 +713,7 @@ export default class WaveformDisplay {
         this._renderOverview();
         this._renderZoom();
         this._updatePlayheadOverlay();
+        if (this._viewportBox) this._updateViewportBox();
     }
 
     _render() {
@@ -631,7 +765,7 @@ export default class WaveformDisplay {
     // ── Overview ─────────────────────────────────────────────────────────
 
     _renderOverview() {
-        if (this._mode === 'compact') return;
+        if (!this._showsOverview()) return;
         const canvas = this._overviewCanvas;
         const size = this._canvasSize(canvas);
         if (size.w === 0) return;
@@ -718,6 +852,11 @@ export default class WaveformDisplay {
         const ctx = this._resizeCanvas(canvas, w, h);
         const palette = wavePalette();
 
+        if (this._isEmptyLane()) {
+            this._renderEmptyLane(ctx, w, h, palette);
+            return;
+        }
+
         if (!this._data) {
             ctx.fillStyle = palette.bg;
             ctx.fillRect(0, 0, w, h);
@@ -742,7 +881,7 @@ export default class WaveformDisplay {
 
     _renderCentrePlayhead(ctx, w, h, palette) {
         if (!this._lockPlayhead || this._playheadFrac < 0) return;
-        const x = this._zoom <= 1.0 ? this._playheadFrac * w : w / 2;
+        const x = this._showsWholeTrack() ? this._playheadFrac * w : w / 2;
         ctx.strokeStyle = palette.playhead;
         ctx.lineWidth = 1;
         const lineX = this._lineAt(x, 1);
@@ -750,6 +889,27 @@ export default class WaveformDisplay {
         ctx.moveTo(lineX, 0);
         ctx.lineTo(lineX, h);
         ctx.stroke();
+    }
+
+    /** A zoom lane without its overview bar and without a waveform: an empty deck, or one whose waveform is on its way. */
+    _isEmptyLane() {
+        return this._mode === 'expanded' && !this._hasOverview && !this._data?.bands?.low.length;
+    }
+
+    _renderEmptyLane(ctx, w, h, palette) {
+        this._markBandSource('none');
+        ctx.fillStyle = palette.bg;
+        ctx.fillRect(0, 0, w, h);
+        const startFrac = this._offset;
+        const endFrac = startFrac + 1.0 / this._zoom;
+        this._renderBeatGrid(ctx, w, h, startFrac, endFrac, { ...palette, ...EMPTY_LANE_GRID }, false);
+        ctx.fillStyle = ink(palette, EMPTY_LANE_CENTRE_ALPHA);
+        ctx.fillRect(0, this._lineAt(h / 2, 1) - 0.5, w, 1);
+        this._renderCues(ctx, w, h, startFrac, endFrac);
+        ctx.save();
+        ctx.globalAlpha = EMPTY_LANE_PLAYHEAD_ALPHA;
+        this._renderCentrePlayhead(ctx, w, h, palette);
+        ctx.restore();
     }
 
     // Hot-cue markers: a vertical line + a dot at the top, matching the
@@ -781,7 +941,7 @@ export default class WaveformDisplay {
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(cue.label, lineX - 0.5 + CUE_TAB_W / 2, CUE_TAB_H / 2 + 0.5);
-            } else {
+            } else if (h >= CUE_DOT_FROM_HEIGHT_PX) {
                 ctx.beginPath();
                 ctx.arc(x, 2.5, 2.5, 0, Math.PI * 2);
                 ctx.fill();
@@ -980,12 +1140,15 @@ export default class WaveformDisplay {
     _pxPerBeat(w, startFrac, endFrac, beats, durationMs) {
         const span = endFrac - startFrac;
         if (span <= 0 || !beats.length) return Infinity;
+        // With a fixed span the view may reach past the track; only the part that holds beats counts, so two lanes
+        // of the same tempo thin their grids alike.
+        const trackW = this._visibleMs === null ? w : (w * Math.max(0, Math.min(1, endFrac) - Math.max(0, startFrac))) / span;
         let count = 0;
         for (const beat of beats) {
             const frac = beat.time_ms / durationMs;
             if (frac >= startFrac && frac <= endFrac) count++;
         }
-        return w / Math.max(1, count);
+        return trackW / Math.max(1, count);
     }
 
     // Beat-grid density for expanded zoom — thins out as more track fits on screen.
@@ -1100,7 +1263,7 @@ export default class WaveformDisplay {
 
     _renderTimeGrid(ctx, w, h, startFrac, endFrac, palette) {
         const durationMs = this._data?.duration_ms;
-        if (!durationMs) return;
+        if (!durationMs || !this._timeLabels) return;
 
         const visibleMs = (endFrac - startFrac) * durationMs;
         const intervalMs =
@@ -1124,6 +1287,7 @@ export default class WaveformDisplay {
         const yLabel = compact ? h : h - 3;
 
         for (let ms = firstTick; ms <= endMs; ms += intervalMs) {
+            if (this._visibleMs !== null && (ms < 0 || ms > durationMs)) continue;
             const x = ((ms / durationMs - startFrac) / (endFrac - startFrac)) * w;
             const secs = Math.floor(ms / 1000);
             const subSecond = intervalMs < 1000 ? `.${String(Math.round(ms % 1000)).padStart(3, '0')}` : '';
@@ -1264,6 +1428,7 @@ export default class WaveformDisplay {
                 e.preventDefault();
                 return;
             }
+            if (this._isEmptyLane() && !this.onSeek) return;
             this._dragging = true;
             this._dragSurface = 'zoom';
             this._dragMoved = false;

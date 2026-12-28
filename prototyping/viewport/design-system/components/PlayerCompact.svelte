@@ -2,6 +2,7 @@
   // Compact player (Svelte port of player-compact.js). The full-width resting
   // player: cue + play, track meta, KEY/BPM nudges, times, expand, and a
   // CSS-bar waveform with played overlay / playhead / hot-cue markers.
+  // deckBadge ('A' | 'B' | null): the deck's letter on the cover, for when two decks are loaded.
   import './player-compact.css';
   import Nudge from './Nudge.svelte';
   import { bpmScrub, keyScrub } from '../utils/scrub.js';
@@ -11,6 +12,7 @@
 
   let {
     cover = '',
+    deckBadge = null,
     title,
     artist,
     currentTime,
@@ -60,9 +62,13 @@
 <div class="ff-player-compact">
   <div
     class="ff-player-compact__cover"
-    class:ff-player-compact__cover--empty={!cover}>
+    class:ff-player-compact__cover--empty={!cover}
+    class:ff-player-compact__cover--badged={deckBadge}>
     {#if cover}
       <img class="ff-player-compact__cover-image" src={cover} alt="" />
+    {/if}
+    {#if deckBadge}
+      <span class="ff-player-compact__deck" title="Deck {deckBadge}">{deckBadge}</span>
     {/if}
   </div>
 

@@ -9,21 +9,21 @@ type Recorded = { sources: string[]; first: string | null };
 async function expandPaused(page: Page) {
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp .waveform-display__zoom')).toBeVisible();
-  if ((await page.locator('.ff-xp__play').getAttribute('aria-label')) === 'Pause') await page.keyboard.press('Space');
-  await expect(page.locator('.ff-xp__play')).toHaveAttribute('aria-label', 'Play');
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')).toBeVisible();
+  if ((await page.locator('[data-drop-deck="a"] .ff-dside__play').getAttribute('aria-label')) === 'Pause deck A') await page.keyboard.press('Space');
+  await expect(page.locator('[data-drop-deck="a"] .ff-dside__play')).toHaveAttribute('aria-label', 'Play deck A');
 }
 
 function zoomPixels(page: Page) {
   return page.evaluate(() => {
-    const canvas = document.querySelector('.ff-xp .waveform-display__zoom') as HTMLCanvasElement;
+    const canvas = document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom') as HTMLCanvasElement;
     return canvas.toDataURL();
   });
 }
 
 function recordZoomSources(page: Page) {
   return page.evaluate(() => {
-    const canvas = document.querySelector('.ff-xp .waveform-display__zoom') as HTMLCanvasElement;
+    const canvas = document.querySelector('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom') as HTMLCanvasElement;
     const recorded: Recorded = { sources: [canvas.dataset.bands ?? ''], first: null };
     (window as unknown as { __zoomSources: Recorded }).__zoomSources = recorded;
     new MutationObserver(() => {
@@ -38,11 +38,11 @@ function recordZoomSources(page: Page) {
 test('the zoom view waits for the high-resolution series and first draws it exactly as it stays', async ({ smoke: { page } }) => {
   await page.evaluate(() => ((window as unknown as SmokeWindow).__smokeDetail = 'hold'));
   await expandPaused(page);
-  await expect(page.locator('.ff-xp .waveform-display__zoom')).toHaveAttribute('data-bands', 'pending');
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')).toHaveAttribute('data-bands', 'pending');
   await recordZoomSources(page);
 
   await page.evaluate(() => (window as unknown as SmokeWindow).__smokeReleaseDetail?.());
-  await expect(page.locator('.ff-xp .waveform-display__zoom')).toHaveAttribute('data-bands', 'detail');
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')).toHaveAttribute('data-bands', 'detail');
   await page.waitForTimeout(400);
   const settled = await zoomPixels(page);
   const recorded = await page.evaluate(() => (window as unknown as { __zoomSources: Recorded }).__zoomSources);
@@ -81,7 +81,7 @@ test('pressing a row warms its high-resolution series before the click lands', a
 
 test('without a high-resolution series the zoom view draws the analysis columns', async ({ smoke: { page } }) => {
   await expandPaused(page);
-  await expect(page.locator('.ff-xp .waveform-display__zoom')).toHaveAttribute('data-bands', 'columns');
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')).toHaveAttribute('data-bands', 'columns');
 });
 
 async function enableProgressiveDetail(page: Page, on: boolean) {
@@ -93,7 +93,7 @@ async function enableProgressiveDetail(page: Page, on: boolean) {
 async function msToFirstZoomPaint(page: Page, detailMs: number) {
   await page.evaluate(() => ((window as unknown as SmokeWindow).__smokeDetail = 'hold'));
   await loadByDoubleClick(page, TRACK);
-  const zoom = page.locator('.ff-xp .waveform-display__zoom');
+  const zoom = page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom');
   await page.locator('.ff-player-compact__expand-btn').click();
   const started = Date.now();
   await expect(zoom).toBeVisible();
@@ -111,16 +111,16 @@ test('progressive detail shows the stored columns while the series is measured a
   await enableProgressiveDetail(page, true);
   await page.evaluate(() => ((window as unknown as SmokeWindow).__smokeDetail = 'hold'));
   await expandPaused(page);
-  const zoom = page.locator('.ff-xp .waveform-display__zoom');
+  const zoom = page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom');
   await expect(zoom).toHaveAttribute('data-bands', 'columns');
   const box = await zoom.boundingBox();
   const shots = process.env.FF_SHOTS_DIR;
-  if (shots) await page.locator('.ff-xp__wave').screenshot({ path: `${shots}/perf-detail-preview.png` });
+  if (shots) await page.locator('[data-drop-deck="a"] [data-wave-slider]').screenshot({ path: `${shots}/perf-detail-preview.png` });
 
   await page.evaluate(() => (window as unknown as SmokeWindow).__smokeReleaseDetail?.());
   await expect(zoom).toHaveAttribute('data-bands', 'detail');
   expect(await zoom.boundingBox()).toEqual(box);
-  if (shots) await page.locator('.ff-xp__wave').screenshot({ path: `${shots}/perf-detail-final.png` });
+  if (shots) await page.locator('[data-drop-deck="a"] [data-wave-slider]').screenshot({ path: `${shots}/perf-detail-final.png` });
 });
 
 test('time to the first painted zoom waveform with a cold detail of 450 ms, progressive detail off and on', async ({ smoke: { page } }) => {

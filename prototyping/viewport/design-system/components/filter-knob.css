@@ -1,0 +1,147 @@
+.ff-knob {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 44px;
+  border-radius: var(--ff-radius-md);
+  outline: none;
+  cursor: ns-resize;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.ff-knob:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.3);
+  outline-offset: 3px;
+}
+
+.ff-knob__svg {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
+.ff-knob__track {
+  fill: none;
+  stroke: #2e2e2e;
+  stroke-width: 3;
+}
+
+.ff-knob__fill {
+  fill: none;
+  stroke: var(--ff-text);
+  stroke-width: 3;
+}
+
+.ff-knob__detent {
+  stroke: #8c8c8c;
+  stroke-width: 2.18;
+}
+
+.ff-knob--on .ff-knob__detent {
+  stroke: var(--ff-text);
+}
+
+.ff-knob__shadow {
+  fill: #000;
+  opacity: 0.85;
+}
+
+.ff-knob__skirt {
+  stroke: #000;
+  stroke-width: 0.8;
+}
+
+.ff-knob__rim {
+  fill: none;
+  stroke-width: 0.9;
+}
+
+.ff-knob__top {
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 0.8;
+}
+
+.ff-knob__pointer {
+  stroke: var(--ff-accent-hi);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.ff-knob:hover .ff-knob__track,
+.ff-knob--hover .ff-knob__track,
+.ff-knob--drag .ff-knob__track {
+  stroke: #3c3c3c;
+}
+
+/* The cap lights up through its gradient stops: WebKit ignores `filter` on shapes inside an svg. */
+.ff-knob__skirt-hi { stop-color: #4a4a4a; }
+.ff-knob__skirt-mid { stop-color: #262626; }
+.ff-knob__skirt-lo { stop-color: #141414; }
+.ff-knob__top-hi { stop-color: #2b2b2b; }
+.ff-knob__top-lo { stop-color: #383838; }
+
+.ff-knob:hover .ff-knob__skirt-hi, .ff-knob--hover .ff-knob__skirt-hi { stop-color: #5d5d5d; }
+.ff-knob:hover .ff-knob__skirt-mid, .ff-knob--hover .ff-knob__skirt-mid { stop-color: #303030; }
+.ff-knob:hover .ff-knob__skirt-lo, .ff-knob--hover .ff-knob__skirt-lo { stop-color: #191919; }
+.ff-knob:hover .ff-knob__top-hi, .ff-knob--hover .ff-knob__top-hi { stop-color: #343434; }
+.ff-knob:hover .ff-knob__top-lo, .ff-knob--hover .ff-knob__top-lo { stop-color: #434343; }
+
+.ff-knob.ff-knob--drag .ff-knob__skirt-hi { stop-color: #6b6b6b; }
+.ff-knob.ff-knob--drag .ff-knob__skirt-mid { stop-color: #373737; }
+.ff-knob.ff-knob--drag .ff-knob__skirt-lo { stop-color: #1d1d1d; }
+.ff-knob.ff-knob--drag .ff-knob__top-hi { stop-color: #3a3a3a; }
+.ff-knob.ff-knob--drag .ff-knob__top-lo { stop-color: #4c4c4c; }
+
+.ff-knob--drag .ff-knob__fill {
+  stroke: var(--ff-accent-hi);
+}
+
+.ff-knob__ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+  padding: 0 1px;
+  font-family: var(--ff-font-mono);
+  font-size: var(--ff-type-label-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--ff-text-mid);
+}
+
+.ff-knob--on .ff-knob__ends {
+  color: var(--ff-muted);
+}
+
+.ff-knob--on .ff-knob__end--lit {
+  color: var(--ff-text);
+}
+
+.ff-knob__readout {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  z-index: 1;
+  transform: translateX(-50%);
+  padding: 3px 6px;
+  border: 1px solid var(--ff-border-hi);
+  border-radius: var(--ff-radius-sm);
+  background: var(--ff-elev-hi);
+  color: var(--ff-text);
+  font-family: var(--ff-font-mono);
+  font-size: var(--ff-type-label);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ff-knob--disabled {
+  opacity: 0.32;
+  cursor: default;
+  pointer-events: none;
+}

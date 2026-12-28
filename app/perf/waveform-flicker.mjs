@@ -7,7 +7,8 @@ const { chromium } = require('playwright');
 const [base = 'http://127.0.0.1:4313/', frames = '90', dprs = '1,2'] = process.argv.slice(2);
 const FRAME_COUNT = Number(frames);
 const FIXTURE = process.env.FIXTURE;
-const SCOPE = FIXTURE ? '.cmp-play ' : '';
+const ZOOM = FIXTURE ? '.cmp-play .waveform-display__zoom' : '[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom';
+const OVERVIEW = FIXTURE ? '.cmp-play .waveform-display__overview' : '[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom';
 const MIN_COLUMN_COVERAGE = 0.9;
 const MAX_COVERAGE_DROP = 0.1;
 const MAX_BODY_LUMA_SWING = 0.03;
@@ -50,6 +51,8 @@ for (const dpr of dprs.split(',').map(Number)) {
     await page.goto(`${base}?mock=2000`, { waitUntil: 'load' });
     await page.waitForSelector('[data-track-row]', { timeout: 120000 });
     await page.waitForTimeout(1500);
+    // The mock offers to set up a stick on launch.
+    if (await page.locator('.ff-dialog-backdrop').count()) await page.keyboard.press('Escape');
     await page.evaluate(() => {
       document.querySelectorAll('[data-track-row]')[13].dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
     });
@@ -58,18 +61,18 @@ for (const dpr of dprs.split(',').map(Number)) {
       await page.locator('.ff-player-compact__play-btn').click();
     }
     await page.locator('.ff-player-compact__expand-btn').click();
-    await page.waitForSelector('.waveform-display__zoom');
+    await page.waitForSelector(ZOOM);
     await page.waitForTimeout(500);
-    const overviewBox = await page.locator('.waveform-display__overview').boundingBox();
+    const overviewBox = await page.locator(OVERVIEW).boundingBox();
     await page.mouse.click(overviewBox.x + overviewBox.width * 0.4, overviewBox.y + overviewBox.height / 2);
     await page.waitForTimeout(1500);
   }
 
   const result = await page.evaluate(
-    ([count, scope]) =>
+    ([count, zoomSel, overviewSel]) =>
       new Promise((resolve) => {
-        const zoom = document.querySelector(`${scope}.waveform-display__zoom`);
-        const overview = document.querySelector(`${scope}.waveform-display__overview`);
+        const zoom = document.querySelector(zoomSel);
+        const overview = document.querySelector(overviewSel);
         const host = zoom.closest('.waveform-display').parentElement;
         const mutations = [];
         new MutationObserver((list) => {
@@ -151,7 +154,7 @@ for (const dpr of dprs.split(',').map(Number)) {
                 widthSets: after.widthSets - before.widthSets,
                 heightSets: after.heightSets - before.heightSets,
                 domMutations: mutations.length,
-                sameCanvas: document.querySelector(`${scope}.waveform-display__zoom`) === zoom,
+                sameCanvas: document.querySelector(zoomSel) === zoom,
               });
             }
           }, 0);
@@ -159,7 +162,7 @@ for (const dpr of dprs.split(',').map(Number)) {
         };
         requestAnimationFrame(frame);
       }),
-    [FRAME_COUNT, SCOPE],
+    [FRAME_COUNT, ZOOM, OVERVIEW],
   );
 
   const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];

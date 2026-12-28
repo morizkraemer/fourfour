@@ -1,0 +1,134 @@
+.ff-xfade {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ff-space-3);
+  border-radius: var(--ff-radius-md);
+  outline: none;
+  cursor: ns-resize;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.ff-xfade--fill {
+  height: 100%;
+}
+
+.ff-xfade:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.3);
+  outline-offset: 3px;
+}
+
+.ff-xfade__end {
+  flex: none;
+  font-family: var(--ff-font-mono);
+  font-size: var(--ff-type-label);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ff-faint);
+}
+
+.ff-xfade__end--lit {
+  color: var(--ff-text);
+}
+
+.ff-xfade__body {
+  position: relative;
+  flex: none;
+  width: 30px;
+}
+
+.ff-xfade--fill .ff-xfade__body {
+  flex: 1 1 0;
+  min-height: 48px;
+}
+
+.ff-xfade__slot {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  margin-left: -4px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #000 0, #000 3px, #1a1a1a 3px, #1a1a1a 5px, #000 5px);
+  box-shadow:
+    inset 0 0 0 1px #000,
+    0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 1px 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.ff-xfade__tick {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 1px;
+  margin-top: -0.5px;
+  background: linear-gradient(90deg, #444 0, #444 5px, transparent 5px, transparent calc(100% - 5px), #444 calc(100% - 5px));
+}
+
+.ff-xfade__tick--mid {
+  left: 0;
+  right: 0;
+  background: linear-gradient(90deg, #9a9a9a 0, #9a9a9a 8px, transparent 8px, transparent calc(100% - 8px), #9a9a9a calc(100% - 8px));
+}
+
+.ff-xfade--no-a .ff-xfade__tick--a,
+.ff-xfade--no-b .ff-xfade__tick--b {
+  opacity: 0.4;
+}
+
+.ff-xfade__cap {
+  position: absolute;
+  left: 0;
+  width: 30px;
+  height: 16px;
+  margin-top: -8px;
+  box-sizing: border-box;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #5a5a5a 0, #3e3e3e 2px, #2c2c2c 6px, #262626 10px, #343434 13px, #1c1c1c 100%);
+  box-shadow:
+    0 0 0 1px #000,
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 3px 5px rgba(0, 0, 0, 0.85);
+}
+
+.ff-xfade__cap::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--ff-text);
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.7),
+    0 -1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.ff-xfade:hover .ff-xfade__cap,
+.ff-xfade--hover .ff-xfade__cap {
+  filter: brightness(1.22);
+}
+
+.ff-xfade--drag .ff-xfade__cap {
+  filter: brightness(1.4);
+}
+
+.ff-xfade--inert {
+  cursor: default;
+}
+
+.ff-xfade--inert .ff-xfade__cap {
+  filter: none;
+}
+
+.ff-xfade--disabled {
+  opacity: 0.32;
+}

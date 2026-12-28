@@ -132,14 +132,14 @@ async function loadAndSeek(page: Page, round: number) {
   const title = `Smoke Track ${String((round % 12) + 1).padStart(2, '0')}`;
   await loadByDoubleClick(page, title);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp .waveform-display__zoom')).toHaveAttribute('data-bands', 'detail');
-  const overview = (await page.locator('.ff-xp .waveform-display__overview').boundingBox())!;
+  await expect(page.locator('[data-drop-deck="a"] [data-wave="zoom"] .waveform-display__zoom')).toHaveAttribute('data-bands', 'detail');
+  const overview = (await page.locator('[data-drop-deck="a"] [data-wave="overview"] .waveform-display__zoom').boundingBox())!;
   for (const fraction of [0.2, 0.55, 0.8, 0.35]) {
     await page.mouse.click(overview.x + overview.width * fraction, overview.y + overview.height / 2);
     await page.waitForTimeout(120);
   }
   await page.keyboard.press('Escape');
-  await expect(page.locator('.ff-xp')).toHaveCount(0);
+  await expect(page.locator('.ff-tp')).toHaveCount(0);
 }
 
 async function settingsOpenClose(page: Page) {

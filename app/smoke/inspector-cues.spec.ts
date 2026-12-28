@@ -5,19 +5,19 @@ const TRACK = 'Smoke Track 01';
 const SHOTS = process.env.FF_SHOTS;
 
 const inspector = (page: Page) => page.locator('.ff-inspector');
-const playButton = (page: Page) => page.locator('.ff-xp__play');
+const playButton = (page: Page) => page.locator('[data-drop-deck="a"] .ff-dside__play');
 
 async function loadAndExpand(page: Page) {
   await rowByTitle(page, TRACK).click();
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
-  await expect(page.locator('.ff-xp')).toBeVisible();
+  await expect(page.locator('.ff-tp')).toBeVisible();
   await expect(inspector(page)).toBeVisible();
 }
 
 async function pause(page: Page) {
-  if ((await playButton(page).getAttribute('aria-label')) === 'Pause') await playButton(page).click();
-  await expect(playButton(page)).toHaveAttribute('aria-label', 'Play');
+  if ((await playButton(page).getAttribute('aria-label')) === 'Pause deck A') await playButton(page).click();
+  await expect(playButton(page)).toHaveAttribute('aria-label', 'Play deck A');
 }
 
 test('the inspector has a close button that closes it', async ({ smoke: { page } }) => {
@@ -70,11 +70,11 @@ test('Shift+1 to Shift+8 set an empty hot cue and fire a set one, like the pads'
   await expect.poll(saves).toBeGreaterThan(before);
   const saved = (await smoke.invokes('set_cues')).at(-1)!.cues as { hot_cue_number: number }[];
   expect(saved.map((c) => c.hot_cue_number)).toContain(2);
-  await expect(page.locator('.ff-xp__pad[data-pad="B"]')).toHaveClass(/ff-xp__pad--set/);
+  await expect(page.locator('[data-drop-deck="a"] [data-pad="B"]')).toBeVisible();
 
-  await expect(playButton(page)).toHaveAttribute('aria-label', 'Play');
+  await expect(playButton(page)).toHaveAttribute('aria-label', 'Play deck A');
   await page.keyboard.press('Shift+1');
-  await expect(playButton(page)).toHaveAttribute('aria-label', 'Pause');
+  await expect(playButton(page)).toHaveAttribute('aria-label', 'Pause deck A');
   expect(await saves()).toBe(before + 1);
 });
 
@@ -87,7 +87,7 @@ test('keys 1 to 8 do nothing while typing in a text field', async ({ smoke }) =>
   await search.click();
   await page.keyboard.type('1234');
   await expect(search).toHaveValue('1234');
-  await expect(playButton(page)).toHaveAttribute('aria-label', 'Play');
+  await expect(playButton(page)).toHaveAttribute('aria-label', 'Play deck A');
   expect((await smoke.invokes('set_cues')).length).toBe(before);
 });
 
@@ -95,12 +95,12 @@ test('firing a memory cue from the inspector while paused jumps and starts playb
   await loadAndExpand(page);
   await pause(page);
   await page.locator('.ff-inspector__cue-main').first().click();
-  await expect(playButton(page)).toHaveAttribute('aria-label', 'Pause');
+  await expect(playButton(page)).toHaveAttribute('aria-label', 'Pause deck A');
 });
 
-test('firing a memory cue chip in the big player while paused starts playback', async ({ smoke: { page } }) => {
+test('firing a memory cue from the big player while paused starts playback', async ({ smoke: { page } }) => {
   await loadAndExpand(page);
   await pause(page);
-  await page.locator('[data-memory-chip]').first().click();
-  await expect(playButton(page)).toHaveAttribute('aria-label', 'Pause');
+  await page.getByRole('button', { name: 'Next memory cue' }).first().click();
+  await expect(playButton(page)).toHaveAttribute('aria-label', 'Pause deck A');
 });

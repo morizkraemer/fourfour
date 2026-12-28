@@ -6,7 +6,7 @@ export const stickView = lazyView(() => import('../modules/StickView.svelte'));
 export const stickBoard = lazyView(() => import('../modules/StickBoard.svelte'));
 export const stickProblemPopover = lazyView(() => import('../modules/StickProblemPopover.svelte'));
 export const stickInspector = lazyView(() => import('../modules/StickInspector.svelte'));
-export const expandedPlayer = lazyView(() => import('../modules/ExpandedPlayer.svelte'));
+export const transitionPlayer = lazyView(() => import('../modules/TransitionPlayer.svelte'));
 export const libraryActivityMenu = lazyView(() => import('../modules/LibraryActivityMenu.svelte'));
 export const trackKeyPopup = lazyView(() => import('../modules/TrackKeyPopup.svelte'));
 export const trackBpmPopup = lazyView(() => import('../modules/TrackBpmPopup.svelte'));

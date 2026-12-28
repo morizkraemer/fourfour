@@ -1,0 +1,81 @@
+.ff-tbox {
+  --ff-tbox-on: 59, 130, 246;
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 24px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ff-border-hi);
+  border-radius: var(--ff-radius-md);
+  background: var(--ff-surface);
+  color: var(--ff-text-mid);
+  font-family: var(--ff-font-mono);
+  font-size: var(--ff-type-label);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--ff-motion-fast) var(--ff-easing),
+    border-color var(--ff-motion-fast) var(--ff-easing),
+    color var(--ff-motion-fast) var(--ff-easing);
+}
+
+.ff-tbox--small {
+  width: auto;
+  min-width: 24px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--ff-radius-sm);
+}
+
+/* a larger hit area for the low box */
+.ff-tbox--small::before {
+  content: '';
+  position: absolute;
+  inset: -4px -3px;
+}
+
+.ff-tbox:hover,
+.ff-tbox--hover {
+  border-color: var(--ff-border-hover);
+  background: var(--ff-elev);
+  color: var(--ff-text);
+}
+
+.ff-tbox[aria-pressed='true'] {
+  border-color: rgba(var(--ff-tbox-on), 0.45);
+  background: rgba(var(--ff-tbox-on), 0.14);
+  color: #7db0ff;
+}
+
+.ff-tbox[aria-pressed='true']:hover,
+.ff-tbox--hover[aria-pressed='true'] {
+  border-color: rgba(var(--ff-tbox-on), 0.8);
+  background: rgba(var(--ff-tbox-on), 0.24);
+  color: #a9c9ff;
+}
+
+.ff-tbox:focus-visible {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+
+.ff-tbox:disabled,
+.ff-tbox[aria-pressed='true']:disabled {
+  border-color: var(--ff-border);
+  background: transparent;
+  color: var(--ff-faint);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ff-tbox {
+    transition: none;
+  }
+}

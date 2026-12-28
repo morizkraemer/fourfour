@@ -686,6 +686,7 @@ Each spec is the contract. States listed are exhaustive — if a state isn't her
   "drag-ghost": {
     "size": "padding 6px 10px, radius md",
     "tokens": { "bg": "elev", "border": "border-hi", "shadow": "toast", "fg": "text", "font": "12px" },
+    "single-form": "cover (20px, when there is one) + title",
     "multi-form": "leading badge (min-w 18px, bg accent, fg bg, mono 10px / 600) + 'tracks' label"
   },
   "drop-line": {
@@ -778,6 +779,68 @@ Each spec is the contract. States listed are exhaustive — if a state isn't her
   "anatomy": ["title (13px / 500 text-mid)", "sub (11.5px muted)"]
 }
 ```
+
+### 2.34 filter-knob
+
+```json
+{
+  "id": "filter-knob",
+  "purpose": "One filter per deck: off at 12 o'clock, low-pass to the left, high-pass to the right.",
+  "anatomy": ["ring with a gap and a detent tick at the top", "lit arc from the detent to the pointer", "cap", "LP / HP letters", "cut-off readout above, while dragging"],
+  "size": "44px wide, 270 degrees of travel",
+  "states": ["off", "low-pass", "high-pass", "hover", "dragging", "focus", "disabled (no track): 32% opacity"],
+  "rules": [
+    "Value -1..1; within 0.03 of the middle it rests at exactly 0. The readout is the engine's cut-off (filterCutoffHz).",
+    "Drag up/down (200px end to end), Shift fine, double-click or Mod+click off, arrow keys when focused.",
+    "A drag never takes the keyboard focus: the arrow keys stay with the track list."
+  ]
+}
+```
+
+### 2.35 crossfader
+
+```json
+{
+  "id": "crossfader",
+  "purpose": "The only level control of the two decks. Vertical, A at the top (-1), B at the bottom (1).",
+  "anatomy": ["letter A", "slot with five ticks, the centre one longer", "cap with a grip line", "letter B"],
+  "size": "30px wide, as tall as its container",
+  "states": ["rest", "hover", "dragging", "focus", "locked (other deck empty): cap at the loaded deck, far ticks and letter dimmed", "disabled: 32% opacity"],
+  "rules": [
+    "The cap moves with the pointer and never jumps to it: a click cannot cut the mix.",
+    "Double-click centres, Shift is fine, arrow keys move the cap the way they point."
+  ]
+}
+```
+
+### 2.36 toggle-box
+
+```json
+{
+  "id": "toggle-box",
+  "purpose": "On/off button with a short uppercase label: SYNC, MASTER, MT, Q.",
+  "sizes": { "default": "52 x 24px, radius md", "small": "18px high, as wide as its text (24px at least), radius sm" },
+  "states": ["off", "off hover", "on (toggle blue)", "on hover", "focus", "disabled"],
+  "rules": ["The same box for every label, so a column has one left and one right edge."]
+}
+```
+
+### 2.37 icon-toggle
+
+```json
+{
+  "id": "icon-toggle",
+  "purpose": "On/off icon button in line with cue and play (hotswap).",
+  "size": "28px, radius xl, glyph half the size",
+  "states": ["off", "hover", "on (white)", "focus", "disabled"],
+  "rules": ["A rounded square, so it is not read as a third transport button.", "The tooltip names the action and its key."]
+}
+```
+
+### 2.38 deck letter
+
+- `player-compact` `deckBadge`: 20px letter on the cover, only while two decks are loaded.
+- `track-row` `deckMark`: 16px letter in the number cell of a loaded track, white on the deck that takes the next load.
 
 ---
 

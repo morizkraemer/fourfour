@@ -4,6 +4,8 @@
   Click the value to type over it (Enter or blur commits, Esc cancels). Drag it up or down to change
   it; the pointer is locked while dragging so the drag runs past the screen edge. Alt-click or
   double-click resets it. Alt makes − / + and drags fine, Shift makes drags coarse.
+  With `onEdit`, a right-click or Shift+Enter opens the editor of the stored value behind it.
+  `fill` is the 24 px one of the big player: as wide as its row, greyed instead of faded without a value.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -16,38 +18,43 @@
   let {
     label,
     text,
-    width,
+    width = undefined,
     pxPerUnit,
     color = undefined,
     disabled = false,
     stepper = true,
-    tall = false,
+    fill = false,
+    valueEl = $bindable(),
+    hint = '',
     editText = text,
     editSignal = 0,
     onStep,
     onSet,
     onReset,
+    onEdit,
   }: {
     label: string;
     text: string;
-    width: string;
+    width?: string;
     pxPerUnit: number;
     color?: string;
     disabled?: boolean;
     stepper?: boolean;
-    tall?: boolean;
+    fill?: boolean;
+    valueEl?: HTMLElement;
+    hint?: string;
     editText?: string;
     editSignal?: number;
     onStep: (units: number, tier: Tier, fromButton: boolean) => void;
     onSet: (typed: string) => boolean;
     onReset?: () => void;
+    onEdit?: () => void;
   } = $props();
 
   let editing = $state(false);
   let draft = $state('');
   let invalid = $state(false);
   let dragging = $state(false);
-  let valueEl: HTMLElement | undefined = $state();
   let inputEl: HTMLInputElement | undefined = $state();
 
   $effect(() => {
@@ -150,11 +157,18 @@
     if (editing || disabled) return;
     if (event.key === 'Enter') {
       event.preventDefault();
-      startEditing();
+      if (event.shiftKey && onEdit) onEdit();
+      else startEditing();
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       onStep(event.key === 'ArrowUp' ? 1 : -1, tierOf(event), true);
     }
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    if (!onEdit || editing) return;
+    event.preventDefault();
+    if (!disabled) onEdit();
   }
 
   function onDoubleClick() {
@@ -164,7 +178,7 @@
   }
 </script>
 
-<div class="ff-tfield" class:ff-tfield--bare={!stepper} class:ff-tfield--tall={tall} class:ff-tfield--disabled={disabled} class:ff-tfield--editing={editing} role="group" aria-label={label}>
+<div class="ff-tfield" class:ff-tfield--bare={!stepper} class:ff-tfield--fill={fill} class:ff-tfield--disabled={disabled} class:ff-tfield--editing={editing} role="group" aria-label={label}>
   {#if stepper}
     <button
       type="button"
@@ -183,9 +197,10 @@
     tabindex={disabled ? -1 : 0}
     aria-label={label}
     aria-valuetext={text}
-    title={disabled ? undefined : onReset ? 'Click to type, drag to change, double-click or Alt-click to reset' : 'Click to type, drag to change'}
+    title={disabled ? undefined : [onReset ? 'Click to type, drag to change, double-click or Alt-click to reset' : 'Click to type, drag to change', hint].filter(Boolean).join('. ')}
     onpointerdown={onPointerDown}
     onkeydown={onKeyDown}
+    oncontextmenu={onContextMenu}
     ondblclick={onDoubleClick}>
     {#if editing}
       <input
@@ -229,15 +244,6 @@
     overflow: hidden;
     user-select: none;
   }
-  .ff-tfield--tall {
-    height: 28px;
-  }
-  .ff-tfield--tall .ff-tfield__btn {
-    width: 26px;
-  }
-  .ff-tfield--tall .ff-tfield__value {
-    font-size: var(--ff-type-compact);
-  }
   .ff-tfield--editing {
     border-color: var(--ff-accent);
   }
@@ -279,12 +285,38 @@
   .ff-tfield--bare .ff-tfield__value {
     border: none;
   }
+  .ff-tfield--fill {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 24px;
+    border-radius: var(--ff-radius-md);
+  }
+  .ff-tfield--fill .ff-tfield__btn {
+    flex: none;
+    width: 24px;
+    color: var(--ff-text-mid);
+  }
+  .ff-tfield--fill .ff-tfield__value {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: var(--ff-type-compact);
+  }
   .ff-tfield__value:hover,
   .ff-tfield__value:focus-visible {
     background: var(--ff-hover);
   }
   .ff-tfield__value--dragging {
     background: var(--ff-select);
+  }
+  .ff-tfield--fill.ff-tfield--disabled {
+    border-color: var(--ff-border);
+    opacity: 1;
+  }
+  .ff-tfield--fill.ff-tfield--disabled .ff-tfield__btn,
+  .ff-tfield--fill.ff-tfield--disabled .ff-tfield__value {
+    background: transparent;
+    color: var(--ff-faint);
+    cursor: default;
   }
   .ff-tfield__text {
     white-space: nowrap;

@@ -2,9 +2,9 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 
 /**
- * Scroll frame pacing of the expanded player's zoom view while playing (mock transport, 50 ms ticks).
+ * Scroll frame pacing of the big player's zoom view while playing (mock transport, 50 ms ticks).
  *
- *   PW_DIR=<dir with playwright> node perf/frame-pacing.mjs [base url] [seconds] [dpr] [zoomInClicks] [jitterMs]
+ *   PW_DIR=<dir with playwright> node perf/frame-pacing.mjs [base url] [seconds] [dpr] [zoomInSteps] [jitterMs]
  *
  * The zoom view scrolls by moving its last frame by whole device pixels (`drawScrolledColumns`); every such move
  * is counted. Each animation frame then has a delta in device pixels. Reports steps per second (frames in which the
@@ -59,7 +59,8 @@ if ((await page.locator('.ff-player-compact__play-btn').getAttribute('aria-label
 await page.locator('.ff-player-compact__expand-btn').click();
 await page.waitForTimeout(800);
 for (let i = 0; i < Number(zoomInArg); i++) {
-  await page.locator('[aria-label="Zoom in"]').click();
+  await page.locator('[data-drop-deck="a"] [data-wave="zoom"]').hover();
+  await page.mouse.wheel(0, -200);
   await page.waitForTimeout(100);
 }
 await page.waitForTimeout(500);

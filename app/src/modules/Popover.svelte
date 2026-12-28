@@ -1,8 +1,9 @@
 <!--
-  Popover.svelte — the card that opens under a trigger (the player's track BPM and key pencils).
+  Popover.svelte - the card that opens under a trigger (the big player's BPM and key fields).
 
   It is the `.ff-menu` surface with dialog padding and a small arrow pointing at the trigger. It is
-  moved to <body>, stays inside the window, opens above the trigger when there is no room below, and
+  moved to <body>, stays inside the window, opens above the trigger when there is no room below (or with
+  `preferAbove`, for a trigger at the bottom of the window with its own controls under it), and
   closes on a click outside it (a click on the trigger is left to the trigger) or Esc.
 -->
 <script lang="ts">
@@ -24,6 +25,7 @@
     foot,
     heading,
     dense = false,
+    preferAbove = false,
   }: {
     anchor: HTMLElement | undefined;
     width: number;
@@ -35,6 +37,7 @@
     foot?: Snippet;
     heading?: Snippet;
     dense?: boolean;
+    preferAbove?: boolean;
   } = $props();
 
   let card: HTMLElement | undefined = $state();
@@ -48,7 +51,9 @@
     const rect = anchor.getBoundingClientRect();
     const centre = rect.left + rect.width / 2;
     left = Math.max(EDGE_PX, Math.min(centre - width / 2, window.innerWidth - width - EDGE_PX));
-    above = rect.bottom + GAP_PX + card.offsetHeight > window.innerHeight - EDGE_PX && rect.top - GAP_PX - card.offsetHeight >= EDGE_PX;
+    const fitsBelow = rect.bottom + GAP_PX + card.offsetHeight <= window.innerHeight - EDGE_PX;
+    const fitsAbove = rect.top - GAP_PX - card.offsetHeight >= EDGE_PX;
+    above = fitsAbove && (preferAbove || !fitsBelow);
     top = above
       ? rect.top - GAP_PX - card.offsetHeight
       : Math.max(EDGE_PX, Math.min(rect.bottom + GAP_PX, window.innerHeight - card.offsetHeight - EDGE_PX));
