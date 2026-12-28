@@ -59,13 +59,20 @@ export function columnCellStyle(col, override = {}) {
 /**
  * Track-row cell geometry for a whole table: one `--ff-col-<key>` per column, set on an ancestor of the rows.
  * `track-row.css` sizes each `.ff-trow__cell--<key>` from it, so a resize touches one element, not every cell.
+ * `--ff-cols-min` is the width all columns need, with the gap and padding of a row: a list scrolled sideways is that wide.
  * @param {Array<{ key?: string, flex?: boolean, width?: number, minWidth?: number }>} columns
  * @returns {string}
  */
 export function columnVars(columns) {
   let vars = '';
-  for (const col of columns) if (col.key) vars += `--ff-col-${col.key}:${columnWidthPx(col)}px;`;
-  return vars;
+  let total = 0;
+  for (const col of columns) {
+    const width = columnWidthPx(col);
+    total += width;
+    if (col.key) vars += `--ff-col-${col.key}:${width}px;`;
+  }
+  const gaps = Math.max(0, columns.length - 1);
+  return `${vars}--ff-cols-min:calc(${total}px + ${gaps} * var(--ff-space-7) + 2 * var(--ff-space-6));`;
 }
 
 /**

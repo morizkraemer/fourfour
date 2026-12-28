@@ -6,7 +6,7 @@ const TRACK_B = 'Smoke Track 05';
 const SHOTS = process.env.SHOTS_DIR;
 
 const big = (page: Page) => page.locator('.ff-tp');
-const title = (page: Page, id: 'a' | 'b') => deckOf(page, id).locator('.ff-dside__title');
+const title = (page: Page, id: 'a' | 'b') => deckOf(page, id).locator('.ff-dtitle__name');
 const play = (page: Page, id: 'a' | 'b') => deckOf(page, id).locator('.ff-dside__play');
 const toggle = (page: Page, id: 'a' | 'b', name: string) => deckOf(page, id).getByRole('button', { name, exact: true });
 const fader = (page: Page) => page.getByRole('slider', { name: 'Crossfader' });
@@ -38,7 +38,7 @@ test('one deck: deck B is low, says so and offers only hotswap; its lane runs on
   await openBig(page);
   const b = deckOf(page, 'b');
   await expect(title(page, 'b')).toHaveText('Drop a track');
-  expect((await b.boundingBox())!.height).toBe(68);
+  expect((await b.boundingBox())!.height).toBe(76);
   expect((await deckOf(page, 'a').boundingBox())!.height).toBe(116);
   await expect(play(page, 'b')).toBeDisabled();
   await expect(b.locator('.ff-dside__cue')).toBeDisabled();
@@ -165,7 +165,7 @@ test('eject empties deck B; closing with two decks shows the Master in the small
   await expect(strip.getByText('A', { exact: true })).toHaveCount(0);
 });
 
-test('a right-click on a hot cue chip of deck B renames and deletes that cue only', async ({ smoke }) => {
+test('a right-click on a hot cue of deck B renames and deletes that cue only', async ({ smoke }) => {
   const { page } = smoke;
   await openWithBoth(page);
   const chips = deckOf(page, 'b').locator('[data-pad]');
@@ -190,7 +190,7 @@ test('a right-click on a hot cue chip of deck B renames and deletes that cue onl
   await expect(deckOf(page, 'a').locator('[data-pad]')).toHaveCount(onA);
 });
 
-test("deck B's grid tools replace its own cue row and change its own grid", async ({ smoke }) => {
+test("deck B's grid tools replace its own cue tools and change its own grid", async ({ smoke }) => {
   const { page } = smoke;
   await openWithBoth(page);
   const a = deckOf(page, 'a');
@@ -293,7 +293,7 @@ for (const size of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }])
       if (document.documentElement.scrollWidth > window.innerWidth) found.push('page');
       const root = document.querySelector('.ff-tp')!;
       if (root.getBoundingClientRect().right > window.innerWidth) found.push('player');
-      for (const el of root.querySelectorAll<HTMLElement>('.ff-dside, .ff-dside__title, .ff-dside__artist, .ff-dstats, .ff-dstats *, .ff-tl, .ff-tl *, .ff-dtools__chips, .ff-mixer, .ff-mixer *'))
+      for (const el of root.querySelectorAll<HTMLElement>('.ff-dside, .ff-hcues, .ff-hcues *, .ff-dwaves__line, .ff-dtitle, .ff-dtitle__name, .ff-dtitle__artist, .ff-dstats, .ff-dstats *, .ff-tl, .ff-tl *, .ff-mixer, .ff-mixer *'))
         // The small toggle's press area reaches past its box on purpose.
         if (!el.matches('.ff-tbox--small') && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) found.push(`${el.className}: ${el.scrollWidth} in ${el.clientWidth}`);
       return found;

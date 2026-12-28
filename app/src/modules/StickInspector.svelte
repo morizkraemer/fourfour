@@ -16,8 +16,10 @@
   import { syncAge } from '../lib/stickDrop.ts';
   import { spaceIsLow } from '../lib/stickKeep.ts';
   import StickDot from './StickDot.svelte';
+  import InspectorMenu from './InspectorMenu.svelte';
 
   let { volumePath } = $props();
+  let inspectorMenu = $state();
 
   const name = $derived(stickName(volumePath));
   const space = $derived(stickSpace(sticks.capacity[volumePath]));
@@ -70,7 +72,8 @@
   });
 </script>
 
-<div class="ff-stickinspector">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="ff-stickinspector" oncontextmenu={(e) => inspectorMenu?.open(e)}>
   <div class="ff-detail-pane ff-inspector ff-inspector--closable" data-stick-inspector={volumePath}>
     <button type="button" class="ff-inspector__close" aria-label="Close inspector" title="Close inspector" onclick={closeDetailPane}>
       <Icon name="x" size={14} />
@@ -150,6 +153,8 @@
     </section>
   </div>
 </div>
+
+<InspectorMenu bind:this={inspectorMenu} />
 
 <style>
   .ff-stickinspector {

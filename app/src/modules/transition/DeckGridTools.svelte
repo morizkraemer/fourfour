@@ -1,5 +1,5 @@
 <!--
-  DeckGridTools.svelte - The grid tools of one deck, in place of its cue row while they are open.
+  DeckGridTools.svelte - The grid tools of one deck, in place of its cue tools at the end of its line while they are open.
   `nudgeMs` turns a click into the nudge step (one pixel of the lane, one sample with Alt).
   TRACK BPM is the stored BPM, not the one being played: typed (Enter or leaving the field sets it, Esc takes the typing
   back), halved, doubled or tapped along; the grid is re-spaced from its anchor. Everything is set at once and saved shortly after.
@@ -125,7 +125,7 @@
         onclick={() => track && void resetTrackFieldToAnalyzed(track.id, 'bpm')}>Reset</button>
     </div>
     <div class="ff-tl__box ff-tl__box--done">
-      <button type="button" class="ff-tl__c ff-tl__c--wide" title="Close the grid tools (Esc)" onclick={() => (deck.state.gridOpen = false)}>Done</button>
+      <button type="button" class="ff-tl__c ff-tl__c--grid" title="Close the grid tools (Esc)" onclick={() => (deck.state.gridOpen = false)}>Done</button>
     </div>
   </span>
 </div>

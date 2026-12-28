@@ -53,3 +53,26 @@ test('with the setting off the inspector stays closed, and the setting survives 
   await openLibrarySettings(page);
   await expect(autoOpenSwitch(page)).toHaveAttribute('aria-checked', 'false');
 });
+
+test('the inspector menu carries the same setting', async ({ smoke: { page } }) => {
+  await rowByTitle(page, 'Smoke Track 01').click();
+  await inspector(page).locator('.ff-inspector__fig-label').first().click({ button: 'right' });
+  const toggle = page.getByRole('menuitemcheckbox', { name: 'Open when selecting a track' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await page.screenshot({ path: 'smoke/.results/inspector-menu.png' });
+  await toggle.click();
+
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await rowByTitle(page, 'Smoke Track 02').click();
+  await expect(inspector(page)).toHaveCount(0);
+  await openLibrarySettings(page);
+  await expect(autoOpenSwitch(page)).toHaveAttribute('aria-checked', 'false');
+});
+
+test('parts of the inspector with their own menu open only that one', async ({ smoke: { page } }) => {
+  await rowByTitle(page, 'Smoke Track 01').click();
+  await inspector(page).locator('button[title*="/"]').last().click({ button: 'right' });
+  await expect(page.locator('.ff-menu')).toHaveCount(1);
+  await expect(page.locator('.ff-menu')).not.toContainText('Open when selecting a track');
+});

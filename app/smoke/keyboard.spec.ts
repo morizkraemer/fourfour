@@ -159,7 +159,7 @@ test.describe('library list', () => {
     await expect(page.locator('.ff-player-compact__meta-title')).toHaveText('No Track Loaded');
     await page.keyboard.press('Tab');
     await expect(page.locator('.ff-tp')).toBeVisible();
-    await expect(page.locator('[data-drop-deck="a"] .ff-dside__title')).toHaveText('Drop a track');
+    await expect(page.locator('[data-drop-deck="a"] .ff-dtitle__name')).toHaveText('Drop a track');
     await page.keyboard.press('Tab');
     await expect(page.locator('.ff-tp')).toHaveCount(0);
     await rows(page).first().click();

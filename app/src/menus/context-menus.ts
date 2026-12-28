@@ -43,7 +43,7 @@ import { createPlaylistAndOpen } from '../stores/new-playlist.svelte.ts';
 import { copyPlaylistTracklist, exportPlaylistToFile } from '../stores/playlist-export.svelte.ts';
 import { EXPORT_FORMATS } from '../lib/playlistExport.ts';
 import { dropPlaylistOnStick, dropPlaylistsOnStick } from '../stores/organize-drop.svelte.ts';
-import { ui } from '../stores/ui.svelte.ts';
+import { closeDetailPane, setOpenInspectorOnSelect, ui } from '../stores/ui.svelte.ts';
 import { favouriteTrackIds } from '../lib/newPlaylist.ts';
 import { outermostIds, playlistIdsInSelection } from '../lib/playlistSelection.ts';
 import { decks, loadToDeck } from '../stores/decks.svelte.ts';
@@ -73,6 +73,19 @@ interface MenuItem {
   isSeparator?: boolean;
   items?: MenuItem[];
   onClick?: () => void;
+}
+
+/** The inspector's own menu: the auto-open setting from Settings, and close. */
+export function buildInspectorMenuItems(): MenuItem[] {
+  return [
+    {
+      label: 'Open when selecting a track',
+      checked: ui.openInspectorOnSelect,
+      onClick: () => setOpenInspectorOnSelect(!ui.openInspectorOnSelect),
+    },
+    { isSeparator: true },
+    { label: 'Close inspector', onClick: closeDetailPane },
+  ];
 }
 
 const LIBRARY_VIEWS = new Set(['All Tracks', 'Recently Added']);

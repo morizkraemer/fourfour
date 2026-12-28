@@ -22,7 +22,7 @@ async function openWithBothPaused(page: Page) {
   await page.locator('.ff-player-compact__expand-btn').click();
   await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
   await rowByTitle(page, TRACK_B).dblclick();
-  await expect(deckOf(page, 'b').locator('.ff-dside__title')).toHaveText(TRACK_B);
+  await expect(deckOf(page, 'b').locator('.ff-dtitle__name')).toHaveText(TRACK_B);
   await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
   for (const id of ['a', 'b'] as const) {
     await playing(page, id, true);
@@ -82,6 +82,8 @@ test('the waveforms of deck B seek deck B: a click on the overview, a drag of th
 test('a hot cue of deck B is moved by dragging its flag, and its memory cues step, jump and go with Alt', async ({ smoke }) => {
   const { page } = smoke;
   await openWithBothPaused(page);
+  // Without quantize the cue is set right at the playhead, not on the nearest beat.
+  await deckOf(page, 'b').getByRole('button', { name: 'Q', exact: true }).click();
   const overview = (await deckOf(page, 'b').locator('[data-wave="overview"]').boundingBox())!;
   await page.mouse.click(overview.x + overview.width * 0.4, overview.y + overview.height / 2);
   await deckOf(page, 'b').getByRole('button', { name: 'Add hot cue' }).click();

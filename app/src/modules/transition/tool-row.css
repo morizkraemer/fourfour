@@ -1,13 +1,12 @@
-/* The tool row of a deck, cues or grid tools: 18px boxes in a 22px row. */
+/* The tools at the end of a deck's title line, cues or grid tools: 18px boxes in a 22px line. */
 .ff-tl {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--ff-space-2);
   height: 100%;
   padding: 0 var(--ff-space-3);
-  background: var(--ff-bg);
   white-space: nowrap;
-  overflow: hidden;
 }
 
 .ff-tl__box {
@@ -43,6 +42,11 @@
   padding: 0 var(--ff-space-4);
 }
 
+/* Grid and Done, in one place. */
+.ff-tl__c--grid {
+  width: 40px;
+}
+
 .ff-tl__c:hover:not(:disabled) {
   background: var(--ff-elev-hi);
   color: var(--ff-text);
@@ -71,8 +75,7 @@
   color: var(--ff-bg);
 }
 
-.ff-tl__c:focus-visible,
-.ff-tl__chip:focus-visible {
+.ff-tl__c:focus-visible {
   outline: 1px solid var(--ff-text-mid);
   outline-offset: -1px;
 }
@@ -99,6 +102,5 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ff-space-3);
-  margin-left: auto;
   padding-left: var(--ff-space-4);
 }

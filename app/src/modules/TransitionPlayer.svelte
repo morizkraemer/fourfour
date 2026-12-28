@@ -1,14 +1,16 @@
 <!--
   TransitionPlayer.svelte - The big player: deck A on top, deck B under it (lower and grey while it is empty), the mixer
-  at the right edge. Each deck is a row of who it is and its transport, its waves, and its numbers.
+  at the right edge. Each deck is a row of its transport and hot cues, its waves with the title line, and its numbers.
 -->
 <script lang="ts">
   import DeckSide from './transition/DeckSide.svelte';
   import DeckWaves from './transition/DeckWaves.svelte';
   import DeckStats from './transition/DeckStats.svelte';
   import MixerRail from './transition/MixerRail.svelte';
-  import { ROW_A, rowB } from './transition/layout.ts';
-  import { decks, type DeckId } from '../stores/decks.svelte.ts';
+  import { ROW_A, cueColumns, rowB, sideWidth, type CueColumns } from './transition/layout.ts';
+  import { hotCues } from '../lib/cues.ts';
+  import { cuesOf } from '../stores/cues.svelte.ts';
+  import { decks, mixer, type DeckId } from '../stores/decks.svelte.ts';
   import { dnd } from '../stores/dnd.svelte.ts';
   import { registerWaveZoom } from '../stores/wave-zoom.ts';
 
@@ -19,6 +21,17 @@
   let waves = $state<Partial<Record<DeckId, DeckWaves>>>({});
   let heightB = $derived(rowB(decks.b.state.track !== null));
 
+  let neededColumns = $derived(cueColumns(Math.max(...[decks.a, decks.b].map(({ state }) => hotCues(cuesOf(state.track?.id)).length))));
+  /**
+   * The waves of both decks start behind this many columns of hot cues. It only grows while hotswap tries one track
+   * after the other, so the waves do not jump with every candidate, and while a track's cues are still being read.
+   */
+  let shownColumns: CueColumns = 0;
+  let columns = $derived.by(() => {
+    const onlyGrow = mixer.hotswap !== null || decks.a.state.loading || decks.b.state.loading;
+    return (shownColumns = onlyGrow && shownColumns > neededColumns ? shownColumns : neededColumns);
+  });
+
   $effect(() => {
     if (waves.a) return registerWaveZoom(waves.a);
   });
@@ -26,13 +39,13 @@
   const dropsOn = (id: DeckId) => dnd.kind === 'tracks' && dnd.dropDeck === id;
 </script>
 
-<div class="ff-tp" role="group" aria-label="Big player" style:grid-template-rows="{ROW_A}px {heightB}px">
+<div class="ff-tp" role="group" aria-label="Big player" style:grid-template-rows="{ROW_A}px {heightB}px" style:--side="{sideWidth(columns)}px">
   {#each [decks.a, decks.b] as deck (deck.state.id)}
     {@const id = deck.state.id}
     {@const over = dropsOn(id)}
     <div class="ff-tp__deck ff-tp__deck--{id}" class:ff-tp__deck--over={over} role="group" aria-label="Deck {id.toUpperCase()}" data-drop-deck={id}>
-      <DeckSide {deck} {over} />
-      <DeckWaves bind:this={waves[id]} {deck} {visibleMs} onVisibleMsChange={(ms) => (visibleMs = ms)} />
+      <DeckSide {deck} {columns} />
+      <DeckWaves bind:this={waves[id]} {deck} {over} {visibleMs} onVisibleMsChange={(ms) => (visibleMs = ms)} />
       <DeckStats {deck} />
     </div>
   {/each}
@@ -50,7 +63,7 @@
     position: relative;
     grid-column: 1;
     display: grid;
-    grid-template-columns: 288px minmax(0, 1fr) 196px;
+    grid-template-columns: var(--side) minmax(0, 1fr) 196px;
     min-width: 0;
     min-height: 0;
   }

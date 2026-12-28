@@ -29,7 +29,7 @@ async function openWithBoth(page: Page) {
   await page.locator('.ff-player-compact__expand-btn').click();
   await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
   await rowByTitle(page, TRACK_B).dblclick();
-  await expect(deckOf(page, 'b').locator('.ff-dside__title')).toHaveText(TRACK_B);
+  await expect(deckOf(page, 'b').locator('.ff-dtitle__name')).toHaveText(TRACK_B);
   await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
   await pause(page, 'a');
   await pause(page, 'b');
@@ -249,7 +249,7 @@ test('the same track on both decks: an edit on one shows on the other', async ({
   await openWithBoth(page);
   await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
   await rowByTitle(page, TRACK_A).dblclick();
-  await expect(deckOf(page, 'b').locator('.ff-dside__title')).toHaveText(TRACK_A);
+  await expect(deckOf(page, 'b').locator('.ff-dtitle__name')).toHaveText(TRACK_A);
   await openGrid(page, 'a');
   await openGrid(page, 'b');
   await field(page, 'b').fill('125');

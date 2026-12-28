@@ -3,10 +3,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 32px;
+  height: 19px;
   padding: 0;
   box-sizing: border-box;
   border: 1px solid var(--ff-border-hi);
-  border-radius: var(--ff-radius-xl);
+  border-radius: var(--ff-radius-sm);
   background: var(--ff-surface);
   color: var(--ff-text-mid);
   cursor: pointer;

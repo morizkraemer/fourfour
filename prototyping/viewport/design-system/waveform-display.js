@@ -155,6 +155,7 @@ export default class WaveformDisplay {
         this._sizes = new WeakMap();
         this._sizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((entries) => {
             let changed = false;
+            let resized = false;
             for (const entry of entries) {
                 const box = entry.borderBoxSize && entry.borderBoxSize[0];
                 const size = {
@@ -163,9 +164,12 @@ export default class WaveformDisplay {
                 };
                 const known = this._sizes.get(entry.target);
                 if (!known || known.w !== size.w || known.h !== size.h) changed = true;
+                if (known?.w && known.w !== size.w) resized = true;
                 this._sizes.set(entry.target, size);
             }
-            if (changed) this._render();
+            // Still before this frame is shown: painting on the next one would show the old picture stretched first.
+            if (resized) this._paint();
+            else if (changed) this._render();
         });
         if (this._sizeObserver) {
             this._sizeObserver.observe(this._overviewCanvas);

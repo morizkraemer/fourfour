@@ -202,9 +202,8 @@
             <span
               class="ff-checkbox ff-menu__checkbox"
               class:ff-checkbox--on={item.checked}
-              aria-hidden="true"
             >
-              <span class="ff-checkbox__box">
+              <span class="ff-checkbox__box" aria-hidden="true">
                 <span class="ff-checkbox__icon">{@html CHECK_SVG}</span>
               </span>
               <span class="ff-checkbox__label">{item.label ?? ''}</span>

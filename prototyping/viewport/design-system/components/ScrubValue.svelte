@@ -187,6 +187,7 @@
   function onContextMenu(event) {
     if (!interactive) return;
     event.preventDefault();
+    event.stopPropagation();
     menu = { open: true, x: event.clientX, y: event.clientY };
   }
 

@@ -72,6 +72,7 @@
 
   function openCueMenu(event, key) {
     event.preventDefault();
+    event.stopPropagation();
     cueMenu = { open: true, x: event.clientX, y: event.clientY, key };
   }
 
@@ -421,6 +422,7 @@
         oncontextmenu={(e) => {
           if (!onPathContextMenu) return;
           e.preventDefault();
+          e.stopPropagation();
           onPathContextMenu(e);
         }}
       >{shownPath}</button>

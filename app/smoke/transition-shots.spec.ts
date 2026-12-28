@@ -47,7 +47,7 @@ test('every state of the mockup', async ({ smoke: { page } }) => {
   await dropOnB(page, false);
   await shot(page, '5-dragging');
   await page.mouse.up();
-  await expect(deckOf(page, 'b').locator('.ff-dside__title')).toHaveText(B);
+  await expect(deckOf(page, 'b').locator('.ff-dtitle__name')).toHaveText(B);
 
   await page.keyboard.press('l');
   await page.keyboard.press('h');

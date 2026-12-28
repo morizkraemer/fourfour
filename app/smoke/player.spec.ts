@@ -90,7 +90,8 @@ async function dragCueA(page: Page, dx: number, alt: boolean) {
   if (alt) await page.keyboard.up('Alt');
 }
 
-test('with nothing loaded the player keeps its controls, greyed out, and nothing moves when a track loads', async ({ smoke: { page } }) => {
+test('with nothing loaded the player keeps its controls, greyed out, and nothing moves when a track without hot cues loads', async ({ smoke: { page } }) => {
+  await page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('set_cues', { trackId: 3, cues: [] }));
   const compact = page.locator('.ff-player-compact');
   await expect(compact.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
   await expect(compact.locator('.ff-player-compact__cue-btn')).toBeDisabled();
@@ -126,7 +127,7 @@ test('with nothing loaded the player keeps its controls, greyed out, and nothing
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/empty-expanded.png` });
 
   await page.locator('[data-track-row]').filter({ hasText: TRACK }).first().dblclick();
-  await expect(big.locator('.ff-dside__title')).toHaveText(TRACK);
+  await expect(big.locator('.ff-dtitle__name')).toHaveText(TRACK);
   await expect(big.locator('.ff-dside__play')).toBeEnabled();
   expect(await boxes()).toEqual(emptyBig);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/loaded-expanded.png` });

@@ -21,6 +21,7 @@
   import { addInspectorMemoryCue, jumpToInspectorCue, pressInspectorPad } from '../stores/inspector-pads.ts';
   import { altKey } from '../stores/alt-key.svelte.ts';
   import { closeDetailPane } from '../stores/ui.svelte.ts';
+  import InspectorMenu from './InspectorMenu.svelte';
   import { commitTrackBpm, commitTrackFields, commitTrackKey, releaseTrackEdits, stepTrackBpm } from '../stores/track-edits.svelte.ts';
 
   let mode = $derived(
@@ -33,6 +34,7 @@
 
   let cueChips = $derived(cuesOf(track?.id).map(cueChip));
 
+  let inspectorMenu = $state();
   let pathMenu = $state({ open: false, x: 0, y: 0 });
 
   function openPathMenu(e) {
@@ -91,7 +93,8 @@
   });
 </script>
 
-<div class="ff-detail-module">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="ff-detail-module" oncontextmenu={(e) => inspectorMenu?.open(e)}>
   {#if mode === 'single' && track}
     {#key track.id}
     <DetailPane
@@ -147,6 +150,8 @@
     <DetailPane mode="empty" />
   {/if}
 </div>
+
+<InspectorMenu bind:this={inspectorMenu} />
 
 <ContextMenu
   open={pathMenu.open}

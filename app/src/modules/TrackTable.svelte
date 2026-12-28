@@ -992,6 +992,7 @@
       <div
         class="ff-table__body"
         class:ff-table__body--marquee={marqueeActive}
+        class:ff-table__body--rows={shownTracks.length > 0}
         data-track-drop-body
         data-source-id={effectiveSource}
         data-row-count={currentTracks.length}
@@ -1149,6 +1150,7 @@
   }
   .ff-table__scroll :global(.ff-colh) {
     flex-shrink: 0;
+    min-width: var(--ff-cols-min);
     position: sticky;
     top: 0;
     z-index: 2;
@@ -1161,6 +1163,9 @@
     flex-direction: column;
     min-width: 0;
     width: 100%;
+  }
+  .ff-table__body--rows {
+    min-width: var(--ff-cols-min);
   }
   .ff-table__drop-line {
     position: absolute;
