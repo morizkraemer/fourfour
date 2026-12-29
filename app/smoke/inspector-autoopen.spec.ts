@@ -47,8 +47,6 @@ test('with the setting off the inspector stays closed, and the setting survives 
 
   await page.reload();
   await rowByTitle(page, 'Smoke Track 03').click();
-  await page.getByRole('button', { name: 'Close inspector' }).click();
-  await rowByTitle(page, 'Smoke Track 02').click();
   await expect(inspector(page)).toHaveCount(0);
   await openLibrarySettings(page);
   await expect(autoOpenSwitch(page)).toHaveAttribute('aria-checked', 'false');
@@ -75,4 +73,25 @@ test('parts of the inspector with their own menu open only that one', async ({ s
   await inspector(page).locator('button[title*="/"]').last().click({ button: 'right' });
   await expect(page.locator('.ff-menu')).toHaveCount(1);
   await expect(page.locator('.ff-menu')).not.toContainText('Open when selecting a track');
+});
+
+test.describe('as installed', () => {
+  test.use({ inspectorFollows: false });
+
+  test('picking and playing tracks leaves the inspector closed; the track menu and the shortcut open it', async ({ smoke: { page } }) => {
+    await rowByTitle(page, 'Smoke Track 01').click();
+    await rowByTitle(page, 'Smoke Track 02').dblclick();
+    await expect(page.locator('.ff-player-compact__meta-title')).toHaveText('Smoke Track 02');
+    await expect(inspector(page)).toHaveCount(0);
+
+    await rowByTitle(page, 'Smoke Track 02').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show inspector' }).click();
+    await expect(inspector(page)).toBeVisible();
+    await page.keyboard.press('Control+i');
+    await expect(inspector(page)).toHaveCount(0);
+    await page.keyboard.press('Control+i');
+    await expect(inspector(page)).toBeVisible();
+    await openLibrarySettings(page);
+    await expect(autoOpenSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  });
 });

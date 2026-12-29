@@ -112,3 +112,19 @@ test('top bar keeps its drag region while the sidebar is open', async ({ smoke: 
   await expect(page.locator('.ff-gheader__ctx[data-tauri-drag-region]')).toHaveCount(1);
   await expect(page.locator('.ff-gheader__right[data-tauri-drag-region]')).toHaveCount(1);
 });
+
+test('the header of the open playlist: its name leads to the other playlists, one arrow hides the panel, the menu is a right-click', async ({ smoke: { page } }) => {
+  await open(page, 480);
+  const header = page.locator('.ff-organize__header');
+  await expect(page.locator('[data-library-status]')).toHaveText('Import');
+  await expect(header.getByRole('button')).toHaveCount(2);
+  if (process.env.FF_SHOT_DIR) await page.screenshot({ path: `${process.env.FF_SHOT_DIR}/organize.png` });
+  await header.click({ button: 'right', position: { x: 60, y: 20 } });
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await header.getByRole('button', { name: 'Choose another playlist' }).click();
+  await expect(header).toContainText('Put tracks into');
+  if (process.env.FF_SHOT_DIR) await page.screenshot({ path: `${process.env.FF_SHOT_DIR}/picker.png` });
+  await header.getByRole('button', { name: 'Hide board' }).click();
+  await expect(page.locator('.ff-organize--expanded')).toHaveCount(0);
+});

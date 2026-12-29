@@ -74,7 +74,7 @@ test('the marks are in the number column, whatever its place', async ({ smoke: {
   expect(letter.x + letter.width).toBeLessThanOrEqual(cell.x + cell.width);
 });
 
-test('the row menu loads either deck once both hold a track', async ({ smoke: { page } }) => {
+test('the row menu always loads either deck', async ({ smoke: { page } }) => {
   const loadEntries = async (n: number) => {
     await title(page, n).click({ button: 'right' });
     const labels = (await page.locator('.ff-menu').allInnerTexts()).join('\n').match(/Load to deck [AB]/g);
@@ -83,7 +83,7 @@ test('the row menu loads either deck once both hold a track', async ({ smoke: { 
     return labels;
   };
   await loadByDoubleClick(page, track(1));
-  expect(await loadEntries(2)).toEqual(['Load to deck B']);
+  expect(await loadEntries(2)).toEqual(['Load to deck A', 'Load to deck B']);
   await loadB(page, 3);
   expect(await loadEntries(4)).toEqual(['Load to deck A', 'Load to deck B']);
   await pickFromMenu(page, 4, 'Load to deck A');

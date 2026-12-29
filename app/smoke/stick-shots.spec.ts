@@ -273,7 +273,7 @@ test.describe('calm: one stick, in sync', () => {
     await expect(panel.locator('[data-stick-board]')).toBeVisible();
     await page.mouse.move(700, 600);
     await shot(panel, 'panel-with-status-line');
-    await panel.getByTitle('Back to destinations (Esc)').click();
+    await panel.getByTitle('Choose another playlist (Esc)').click();
     await expect(panel.locator('.ff-picker__sticks')).toBeVisible();
     await page.mouse.move(700, 600);
     await shot(panel.locator('.ff-picker__sticks'), 'picker-stick-cards');

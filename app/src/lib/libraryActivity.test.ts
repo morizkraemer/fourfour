@@ -12,12 +12,11 @@ const quiet: LibraryActivityInput = {
   resultHeadline: null,
   resultFailed: false,
   problems: '',
-  trackCount: 1234,
 };
 
 describe('libraryActivity', () => {
   it('rests as the track count when there is nothing to show', () => {
-    expect(libraryActivity(quiet)).toEqual({ kind: 'rest', label: '1,234 tracks' });
+    expect(libraryActivity(quiet)).toEqual({ kind: 'rest', label: 'Import' });
   });
 
   it('shows file problems when nothing else is happening', () => {
@@ -47,10 +46,6 @@ describe('libraryActivity', () => {
     expect(libraryActivity(busy)).toEqual({ kind: 'analyzing', label: 'Analyzing', detail: '1 / 3', fraction: 1 / 3 });
     expect(libraryActivity({ ...busy, syncing: true })).toEqual({ kind: 'syncing', label: 'Syncing' });
     expect(libraryActivity({ ...busy, syncing: true, importing: true }).kind).toBe('importing');
-  });
-
-  it('uses the singular for one track', () => {
-    expect(libraryActivity({ ...quiet, trackCount: 1 })).toEqual({ kind: 'rest', label: '1 track' });
   });
 });
 

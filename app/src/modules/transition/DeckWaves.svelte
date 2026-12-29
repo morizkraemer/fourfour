@@ -1,9 +1,9 @@
 <!--
   DeckWaves.svelte - The waves of one deck: its line (who it is and its tools), the whole track, and the running zoom lane
   with the playhead in its centre. Deck B is mirrored, so the two lanes touch. A lane shows `visibleMs` of wall-clock time
-  at its deck's tempo; each deck has its own zoom (wheel or pinch over its lane, or the two small buttons at its left edge).
+  at its deck's tempo; both lanes share one zoom (wheel or pinch over either, or the two small buttons at its left edge).
   The deck's time and length lie over the lane's top right corner; a right-click on the lane sets a cue where it points.
-  An empty deck's lane continues the other deck's grid at that deck's zoom.
+  An empty deck's lane continues the other deck's grid.
 -->
 <script lang="ts">
   import { ContextMenu, Icon, WaveformView } from '$ds';

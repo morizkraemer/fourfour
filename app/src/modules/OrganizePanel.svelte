@@ -31,17 +31,11 @@
   let renameDraft = $state('');
   let renameHeaderEl = $state(null);
   let headerMenu = $state({ open: false, x: 0, y: 0 });
-  let widthBeforeWiden = $state(null);
 
   function openHeaderMenu(e) {
-    if (!ui.organize.target) return;
+    if (headerMenuItems().length === 0) return;
     e.preventDefault();
     headerMenu = { open: true, x: e.clientX, y: e.clientY };
-  }
-
-  function openTargetMenu(e) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    headerMenu = { open: true, x: rect.left, y: rect.bottom + 2 };
   }
 
   function headerMenuItems() {
@@ -130,28 +124,10 @@
       .join(' · ')
   );
 
-  function fullWidth() {
-    const right = containerEl ? containerEl.getBoundingClientRect().right : window.innerWidth;
-    const left = containerEl ? containerEl.getBoundingClientRect().left : 0;
-    return right - left - ui.sidebarWidth;
-  }
-
-  function toggleWiden() {
-    if (widthBeforeWiden !== null) {
-      setOrganizeWidth(widthBeforeWiden);
-      widthBeforeWiden = null;
-    } else {
-      widthBeforeWiden = ui.organize.width;
-      setOrganizeWidth(fullWidth());
-    }
-    commitOrganizeWidth();
-  }
-
   function onResizeHandlePointerDown(e) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    widthBeforeWiden = null;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     document.body.classList.add('ff-organize--resizing');
 
@@ -224,35 +200,15 @@
           onblur={commitHeaderRename}
         />
       {:else if ui.organize.target}
-        <Button
-          icon="chevron-left"
-          iconOnly
-          variant="ghost"
-          size="small"
-          ariaLabel="Back to destinations"
-          title="Back to destinations (Esc)"
-          onclick={clearOrganizeTarget}
-        />
-        <button type="button" class="ff-organize__target" aria-label="Board menu" onclick={openTargetMenu}>
+        <button type="button" class="ff-organize__target" aria-label="Choose another playlist" title="Choose another playlist (Esc)" onclick={clearOrganizeTarget}>
+          <span class="ff-organize__target-icon"><Icon name="list" size={14} /></span>
           <span class="ff-organize__target-name">{ui.organize.target.label}</span>
           {#if ui.organize.target.kind !== 'usb'}<span class="ff-organize__target-sub">{subtitle}</span>{/if}
-          <Icon name="chevron-down" size={12} />
         </button>
       {:else}
         <span class="ff-organize__header-title">Put tracks into</span>
       {/if}
       <div class="ff-organize__header-actions">
-        {#if showingBoard}
-          <Button
-            icon={widthBeforeWiden !== null ? 'minimize' : 'maximize'}
-            iconOnly
-            variant="ghost"
-            size="small"
-            ariaLabel={widthBeforeWiden !== null ? 'Narrow the board' : 'Widen to full window'}
-            title={widthBeforeWiden !== null ? 'Narrow the board' : 'Widen to full window'}
-            onclick={toggleWiden}
-          />
-        {/if}
         <Button
           icon="chevron-right"
           iconOnly
@@ -541,6 +497,16 @@
 
   .ff-organize__target:hover {
     background: var(--ff-hover);
+  }
+
+  .ff-organize__target-icon {
+    display: inline-flex;
+    align-self: center;
+    color: var(--ff-muted);
+  }
+
+  .ff-organize__target:hover .ff-organize__target-icon {
+    color: var(--ff-text);
   }
 
   .ff-organize__target-name {

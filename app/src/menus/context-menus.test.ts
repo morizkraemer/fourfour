@@ -92,14 +92,15 @@ describe('loading a track onto a deck', () => {
     library.tracks = [];
   });
 
-  it('offers deck B while a deck is empty, and both decks when both are loaded', () => {
-    expect(loadLabels([1])).toEqual(['Load to deck B']);
+  it('offers both decks, whatever they hold', () => {
+    const both = ['Load to deck A', 'Load to deck B'];
+    expect(loadLabels([1])).toEqual(both);
     put('a', 1);
-    expect(loadLabels([2])).toEqual(['Load to deck B']);
+    expect(loadLabels([2])).toEqual(both);
     put('b', 2);
-    expect(loadLabels([3])).toEqual(['Load to deck A', 'Load to deck B']);
+    expect(loadLabels([3])).toEqual(both);
     decks.a.state.track = null;
-    expect(loadLabels([3])).toEqual(['Load to deck B']);
+    expect(loadLabels([3])).toEqual(both);
   });
   it('offers nothing for several tracks, a file that cannot be played or a stick', () => {
     put('a', 1);

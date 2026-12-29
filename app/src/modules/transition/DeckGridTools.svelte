@@ -1,6 +1,7 @@
 <!--
   DeckGridTools.svelte - The grid tools of one deck, in place of its cue tools at the end of its line while they are open.
-  First the main one: "Set 1 at playhead" puts the grid's 1 (the first beat of a bar) where the playhead is. Around it the
+  First the main one, an icon as in other DJ software: a grid line, half red, between two beats. It puts the grid's 1 (the
+  first beat of a bar) where the playhead is. Beside it the
   two small corrections, each a pair of arrows with its name between them: Nudge moves the whole grid a hair, Beat moves
   the 1 to the beat before or after. `nudgeMs` turns a click into the nudge step (one pixel of the lane, one sample with Alt).
   TRACK BPM is the stored BPM, not the one being played: typed (Enter or leaving the field sets it, Esc takes the typing
@@ -80,13 +81,21 @@
 </script>
 
 <div class="ff-tl" role="group" aria-label="Grid of deck {letter}" data-grid-tools>
-  <button
-    type="button"
-    class="ff-dgrid__set"
-    title="Put the grid's 1 at the playhead: the beat grid moves so that the first beat of a bar is exactly where the playhead stands"
-    aria-label="Set downbeat to playhead"
-    disabled={!hasBeats}
-    onclick={() => deck.setDownbeatAtPlayhead()}>Set <b>1</b><span class="ff-dgrid__more">at playhead</span></button>
+  <div class="ff-tl__box" class:ff-tl__box--off={!hasBeats}>
+    <button
+      type="button"
+      class="ff-tl__c ff-dgrid__set"
+      title="Set the first beat of the bar: the grid moves so that its 1 is exactly at the playhead"
+      aria-label="Set downbeat to playhead"
+      disabled={!hasBeats}
+      onclick={() => deck.setDownbeatAtPlayhead()}>
+      <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
+        <path class="ff-dgrid__beat" d="M2 4h1v6H2zM13 4h1v6h-1z" />
+        <path class="ff-dgrid__one" d="M7 0h2v7H7z" />
+        <path class="ff-dgrid__line" d="M7 7h2v7H7z" />
+      </svg>
+    </button>
+  </div>
   <div class="ff-tl__box ff-dgrid__pair" class:ff-tl__box--off={!hasBeats} role="group" aria-label="Nudge the grid">
     <button type="button" class="ff-tl__c" title="Nudge the grid earlier by one pixel (Alt: 1 sample)" aria-label="Nudge grid earlier"
       disabled={!hasBeats} onclick={(e) => deck.nudgeLeft(nudgeMs(e.altKey))}>‹</button>
@@ -141,53 +150,27 @@
 </div>
 
 <style>
-  /* The main action of the row: brighter than the boxes around it, with the 1 drawn as the grid's own marker. */
   .ff-dgrid__set {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 18px;
-    padding: 0 var(--ff-space-4) 1px;
-    border: 1px solid var(--ff-text-mid);
-    border-radius: var(--ff-radius-sm);
-    background: var(--ff-elev-hi);
-    color: var(--ff-text);
-    font: 600 var(--ff-type-small) / 1 var(--ff-font);
-    white-space: nowrap;
-    cursor: pointer;
+    width: 30px;
+    padding: 0;
   }
-  .ff-dgrid__set b {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 12px;
-    height: 12px;
-    margin-top: 1px;
-    border-radius: var(--ff-radius-xs);
-    background: var(--ff-text);
-    color: var(--ff-bg);
-    font: 700 var(--ff-type-label-sm) / 1 var(--ff-font-mono);
+  .ff-dgrid__set svg {
+    display: block;
   }
-  .ff-dgrid__set:hover:not(:disabled) {
-    border-color: var(--ff-text);
-    background: #303030;
+  .ff-dgrid__beat {
+    fill: var(--ff-muted);
   }
-  .ff-dgrid__set:active:not(:disabled) {
-    background: var(--ff-select);
+  .ff-dgrid__line {
+    fill: var(--ff-text-mid);
   }
-  .ff-dgrid__set:focus-visible {
-    outline: 1px solid var(--ff-text);
-    outline-offset: 1px;
+  .ff-dgrid__one {
+    fill: var(--ff-danger);
   }
-  .ff-dgrid__set:disabled {
-    border-color: var(--ff-border);
-    background: transparent;
-    color: var(--ff-faint);
-    cursor: default;
+  .ff-dgrid__set:hover:not(:disabled) .ff-dgrid__line {
+    fill: var(--ff-text);
   }
-  .ff-dgrid__set:disabled b {
-    background: var(--ff-faint);
+  .ff-dgrid__set:disabled path {
+    fill: var(--ff-faint);
   }
   /* A pair of arrows with what they move between them. */
   .ff-dgrid__pair > * + * {

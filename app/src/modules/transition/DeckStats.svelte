@@ -1,7 +1,7 @@
 <!--
   DeckStats.svelte - The numbers of one deck, right of its waves: one column of four cells with the measures of the hot
-  cue block (21px cells, 5px between, 8px around): BPM, key, MSTR and SYNC. BPM and key are dragged up or down.
-  The low empty deck B has only MSTR and SYNC, greyed and as high as its CUE and play. (The time is on the zoomed wave.)
+  cue block (21px cells, 5px between, 8px around): BPM, key, MASTER and SYNC. BPM and key are dragged up or down.
+  The low empty deck B has only MASTER and SYNC, greyed and as high as its CUE and play. (The time is on the zoomed wave.)
 -->
 <script lang="ts">
   import PlayerTempo from '../PlayerTempo.svelte';
@@ -45,7 +45,7 @@
     aria-pressed={!!track && master}
     disabled={!track}
     title="Master: the other deck follows this one's tempo"
-    onclick={() => setMaster(deck.state.id)}>MSTR</button>
+    onclick={() => setMaster(deck.state.id)}>MASTER</button>
   <button
     type="button"
     class="ff-dstats__tg"

@@ -56,7 +56,7 @@
 <div class="ff-settings-card">
   <SettingRow
     title="Open inspector when selecting a track"
-    description="A closed inspector comes back when you pick a track. Off: it opens only from its toggle."
+    description="A closed inspector comes back when you pick a track. Off: it opens from the track's menu or its shortcut."
   >
     {#snippet control()}
       <Switch

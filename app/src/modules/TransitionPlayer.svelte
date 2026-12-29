@@ -14,12 +14,10 @@
   import { dnd } from '../stores/dnd.svelte.ts';
   import { registerWaveZoom } from '../stores/wave-zoom.ts';
 
-  /** The span of each deck's zoom lane in wall-clock milliseconds: every deck has its own zoom. */
-  let visibleMs = $state<Record<DeckId, number>>({ a: ZOOM_DEFAULT_MS, b: ZOOM_DEFAULT_MS });
+  /** The span of both zoom lanes in wall-clock milliseconds: one zoom, so the beats of both waves stay comparable. */
+  let visibleMs = $state(ZOOM_DEFAULT_MS);
   let waves = $state<Partial<Record<DeckId, DeckWaves>>>({});
   let heightB = $derived(rowB(decks.b.state.track !== null));
-  /** An empty deck's lane continues the other deck's wave, so it shows and changes that deck's zoom. */
-  const zoomOf = (id: DeckId): DeckId => (decks[id].state.track ? id : id === 'a' ? 'b' : 'a');
 
   let neededBlock = $derived(cueBlockWidth(Math.max(...[decks.a, decks.b].map(({ state }) => hotCues(cuesOf(state.track?.id)).length))));
   let shown: ShownBlock | null = null;
@@ -30,10 +28,9 @@
     return (shown = shownBlock(shown, neededBlock, tracks, hold)).width;
   });
 
-  /** The zoom keys and commands act on the Master deck. */
+  /** The zoom keys and commands: either lane passes its zoom on to the other. */
   $effect(() => {
-    const master = waves[mixer.master];
-    if (master) return registerWaveZoom(master);
+    if (waves.a) return registerWaveZoom(waves.a);
   });
 
   const dropsOn = (id: DeckId) => dnd.kind === 'tracks' && dnd.dropDeck === id;
@@ -45,7 +42,7 @@
     {@const over = dropsOn(id)}
     <div class="ff-tp__deck ff-tp__deck--{id}" class:ff-tp__deck--over={over} role="group" aria-label="Deck {id.toUpperCase()}" data-drop-deck={id}>
       <DeckSide {deck} {block} />
-      <DeckWaves bind:this={waves[id]} {deck} {over} visibleMs={visibleMs[zoomOf(id)]} onVisibleMsChange={(ms) => (visibleMs[zoomOf(id)] = ms)} />
+      <DeckWaves bind:this={waves[id]} {deck} {over} {visibleMs} onVisibleMsChange={(ms) => (visibleMs = ms)} />
       <DeckStats {deck} />
     </div>
   {/each}

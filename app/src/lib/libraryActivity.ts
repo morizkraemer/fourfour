@@ -9,7 +9,6 @@ export interface LibraryActivityInput {
   resultHeadline: string | null;
   resultFailed: boolean;
   problems: string;
-  trackCount: number;
 }
 
 export type LibraryActivity =
@@ -44,7 +43,7 @@ export function libraryActivity(input: LibraryActivityInput): LibraryActivity {
   }
   if (input.resultHeadline) return { kind: 'result', label: input.resultHeadline, failed: input.resultFailed };
   if (input.problems) return { kind: 'problems', label: input.problems };
-  return { kind: 'rest', label: `${input.trackCount.toLocaleString()} ${input.trackCount === 1 ? 'track' : 'tracks'}` };
+  return { kind: 'rest', label: 'Import' };
 }
 
 /** The first finished track of an analysis run: where the pace is measured from. */

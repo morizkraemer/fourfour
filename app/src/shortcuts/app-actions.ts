@@ -761,7 +761,7 @@ export function buildAppActions(): ShortcutAction[] {
       label: 'Toggle inspector',
       keywords: ['detail', 'info', 'panel', 'sidebar'],
       group: GROUP.view,
-      defaultBinding: null,
+      defaultBinding: 'Mod+I',
       run: toggleDetailPane,
     },
     ...bpmActions,

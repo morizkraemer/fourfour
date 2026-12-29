@@ -8,7 +8,7 @@
   or an icon in the left sidebar's top-right corner. Either icon opens the palette as a centred modal over the window.
 -->
 <script>
-  import { FilterInput, Spinner, StatusDot } from '$ds';
+  import { FilterInput, Icon, Spinner, StatusDot } from '$ds';
   import StickDot from './StickDot.svelte';
   import { library, sidebarSourceLabel, tracksForSidebarSource, filterTracks } from '../stores/library.svelte.ts';
   import { ui, clearListFilter, setSearchText, openPalette } from '../stores/ui.svelte.ts';
@@ -43,7 +43,6 @@
       resultHeadline: importActivity.resultVisible ? (importActivity.summary?.chip ?? null) : null,
       resultFailed: importActivity.failed,
       problems,
-      trackCount: library.tracks.length,
     }),
   );
   let searchEl = $state(null);
@@ -166,10 +165,11 @@
     <button
       type="button"
       class="ff-gheader__chip ff-gheader__chip--idle ff-gheader__activity"
+      class:ff-gheader__chip--action={activity.kind === 'rest'}
       class:ff-gheader__chip--warn={activity.kind === 'problems' || (activity.kind === 'result' && activity.failed)}
       data-library-status
       data-activity={activity.kind}
-      title="Library activity"
+      title={activity.kind === 'rest' ? 'Import music, find duplicates, check the library' : 'Library activity'}
       bind:this={statusButtonEl}
       aria-haspopup="menu"
       aria-expanded={statusMenu.open}
@@ -184,6 +184,7 @@
         <Spinner size="small" /> <span class="ff-gheader__activity-label">{activity.label}</span> <b>{activity.detail}</b>
         <span class="ff-gheader__progress" data-activity-progress style:width={`${activity.fraction * 100}%`}></span>
       {:else if activity.kind === 'rest'}
+        <Icon name="plus" size={12} />
         <span class="ff-gheader__activity-label">{activity.label}</span>
       {:else}
         <StatusDot status={activity.kind === 'result' && !activity.failed ? 'online' : 'warn'} />
@@ -327,6 +328,12 @@
   }
   .ff-gheader__chip--idle:hover {
     background: var(--ff-hover);
+    color: var(--ff-text);
+  }
+  /* At rest it is the way to import: a button like the others in the app, not a quiet status. */
+  .ff-gheader__chip--action {
+    border-color: var(--ff-border-hi);
+    background: var(--ff-surface);
     color: var(--ff-text);
   }
   .ff-gheader__activity {

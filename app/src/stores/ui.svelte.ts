@@ -29,9 +29,9 @@ const OPEN_INSPECTOR_ON_SELECT_KEY = 'fourfour.inspector.openOnSelect';
 
 function loadOpenInspectorOnSelect(): boolean {
   try {
-    return localStorage.getItem(OPEN_INSPECTOR_ON_SELECT_KEY) !== 'false';
+    return localStorage.getItem(OPEN_INSPECTOR_ON_SELECT_KEY) === 'true';
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -54,8 +54,8 @@ export const ORGANIZE_SNAP_TO_RAIL_PX = 120;   // if dragged width < this → sn
 export const ORGANIZE_SNAP_TO_FULL_PX = 120;   // if gap to viewport right < this → snap to full
 
 export const ui = $state({
-  /** Whether the right detail pane is visible. */
-  detailPaneOpen: true,
+  /** Whether the right detail pane is visible. At launch only when it follows the selection. */
+  detailPaneOpen: loadOpenInspectorOnSelect(),
   openInspectorOnSelect: loadOpenInspectorOnSelect(),
   /** Whether the left sidebar is collapsed (future). */
   sidebarCollapsed: false,
@@ -286,9 +286,14 @@ export function setOpenInspectorOnSelect(enabled: boolean) {
   }
 }
 
-/** Called when the user picks tracks; reopens a closed inspector unless the setting is off. */
+/** Called when the user picks tracks; opens a closed inspector if the setting is on (off by default). */
 export function inspectorFollowsSelection(selectedCount: number) {
   if (selectedCount > 0 && ui.openInspectorOnSelect) ui.detailPaneOpen = true;
+}
+
+export function openDetailPane() {
+  collapseOrganize();
+  ui.detailPaneOpen = true;
 }
 
 export function closeDetailPane() {

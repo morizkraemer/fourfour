@@ -43,7 +43,7 @@ import { createPlaylistAndOpen } from '../stores/new-playlist.svelte.ts';
 import { copyPlaylistTracklist, exportPlaylistToFile } from '../stores/playlist-export.svelte.ts';
 import { EXPORT_FORMATS } from '../lib/playlistExport.ts';
 import { dropPlaylistOnStick, dropPlaylistsOnStick } from '../stores/organize-drop.svelte.ts';
-import { closeDetailPane, setOpenInspectorOnSelect, ui } from '../stores/ui.svelte.ts';
+import { closeDetailPane, openDetailPane, setOpenInspectorOnSelect, ui } from '../stores/ui.svelte.ts';
 import { favouriteTrackIds } from '../lib/newPlaylist.ts';
 import { outermostIds, playlistIdsInSelection } from '../lib/playlistSelection.ts';
 import { decks, loadToDeck } from '../stores/decks.svelte.ts';
@@ -439,13 +439,14 @@ interface TrackMenuOptions {
   onTracksRemoved?: () => void;
 }
 
-/** Deck B always; deck A only once both hold a track, as until then a double-click goes there. */
+/** Both decks, always: which one a double-click would pick is not visible in the menu. */
 function loadToDeckItems(trackIds: number[]): MenuItem[] {
   const track = trackIds.length === 1 ? library.tracks.find((t) => t.id === trackIds[0]) : undefined;
   if (!track || isUnplayable(fileStateOf(track.id))) return [];
-  const toB = { label: 'Load to deck B', onClick: () => void loadToDeck('b', track) };
-  if (!decks.a.state.track || !decks.b.state.track) return [toB];
-  return [{ label: 'Load to deck A', onClick: () => void loadToDeck('a', track) }, toB];
+  return [
+    { label: 'Load to deck A', onClick: () => void loadToDeck('a', track) },
+    { label: 'Load to deck B', onClick: () => void loadToDeck('b', track) },
+  ];
 }
 
 export function buildTrackContextMenuItems(opts: TrackMenuOptions): MenuItem[] {
@@ -516,6 +517,7 @@ export function buildTrackContextMenuItems(opts: TrackMenuOptions): MenuItem[] {
     }
 
     items.push(
+      ...(ui.detailPaneOpen ? [] : [{ label: 'Show inspector', onClick: openDetailPane }]),
       ...revealItems,
       { isSeparator: true },
       {

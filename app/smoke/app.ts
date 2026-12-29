@@ -12,8 +12,9 @@ export interface Smoke {
 const BENIGN_PAGE_ERRORS = [/^ResizeObserver loop completed with undelivered notifications\.?$/];
 const BENIGN_CONSOLE = [/smoke: track not analysed/];
 
-export const test = base.extend<{ smoke: Smoke }>({
-  smoke: async ({ page }, use) => {
+export const test = base.extend<{ smoke: Smoke; inspectorFollows: boolean }>({
+  inspectorFollows: [true, { option: true }],
+  smoke: async ({ page, inspectorFollows }, use) => {
     const problems: string[] = [];
     page.on('console', (message) => {
       if ((message.type() === 'error' || message.type() === 'warning') && !BENIGN_CONSOLE.some((benign) => benign.test(message.text()))) problems.push(`console.${message.type()}: ${message.text()}`);
@@ -23,6 +24,12 @@ export const test = base.extend<{ smoke: Smoke }>({
     });
     await page.exposeFunction('__smokeAnalysis', (trackId: number) => fixtureAnalysis(trackId));
     await page.addInitScript(installTauriMock, fixtureState());
+    // Off in the app by default; most specs were written with the inspector beside the list.
+    if (inspectorFollows)
+      await page.addInitScript(() => {
+        const key = 'fourfour.inspector.openOnSelect';
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, 'true');
+      });
     await page.goto('/');
     await page.locator('[data-track-row]').first().waitFor();
 

@@ -192,19 +192,17 @@ test('a click on the key opens the picker of the played key, coloured like keys 
   await expect(picker).toHaveCount(0);
 });
 
-test('grid tools: "Set 1 at playhead" is the first and brightest, nudge and beat are named pairs of arrows beside it', async ({ smoke: { page } }) => {
+test('grid tools: the first one is the icon that sets the 1, nudge and beat are named pairs of arrows beside it', async ({ smoke: { page } }) => {
   await openWith(page);
   await deckOf(page, 'a').getByRole('button', { name: 'Grid', exact: true }).click();
   const tools = deckOf(page, 'a').locator('[data-grid-tools]');
   const set = tools.getByRole('button', { name: 'Set downbeat to playhead' });
-  await expect(set).toHaveText('Set 1at playhead');
-  await expect(set.locator('.ff-dgrid__more')).toBeVisible();
-  await expect(set).toHaveAttribute('title', /Put the grid's 1 at the playhead/);
-  expect(await tools.evaluate((el) => el.firstElementChild?.getAttribute('aria-label'))).toBe('Set downbeat to playhead');
-  const bright = (el: ReturnType<Page['locator']>) => el.evaluate((node) => Number(getComputedStyle(node).color.match(/\d+/)![0]));
+  await expect(set).toHaveText('');
+  expect(await set.locator('.ff-dgrid__one').evaluate((el) => getComputedStyle(el).fill)).toBe(RED);
+  await expect(set).toHaveAttribute('title', /Set the first beat of the bar/);
+  expect(await tools.getByRole('button').first().getAttribute('aria-label')).toBe('Set downbeat to playhead');
   const nudge = tools.getByRole('group', { name: 'Nudge the grid' });
   const beat = tools.getByRole('group', { name: 'Move the 1 by a beat' });
-  expect(await bright(set)).toBeGreaterThan(await bright(nudge.getByRole('button').first()));
   await expect(nudge).toHaveText(/Nudge/);
   await expect(beat).toHaveText(/Beat/);
   await expect(nudge.getByRole('button')).toHaveCount(2);
@@ -214,8 +212,9 @@ test('grid tools: "Set 1 at playhead" is the first and brightest, nudge and beat
   for (const label of ['Nudge grid earlier', 'Nudge grid later', 'Shift grid one beat earlier', 'Shift grid one beat later', 'Halve track BPM', 'Double track BPM', 'Tap', 'Reset', 'Done'])
     await expect(tools.getByRole('button', { name: label, exact: true })).toBeVisible();
 
+  if (process.env.FF_SHOT) await deckOf(page, 'a').screenshot({ path: process.env.FF_SHOT });
   await page.setViewportSize({ width: 1100, height: 760 });
-  await expect(set.locator('.ff-dgrid__more')).toBeHidden();
+  await expect(tools.locator('.ff-dgrid__more')).toBeHidden();
   const line = await box(page, 'a', '.ff-dwaves__line');
   const done = (await tools.getByRole('button', { name: 'Done', exact: true }).boundingBox())!;
   expect(done.x + done.width).toBeLessThanOrEqual(line.x + line.width);
@@ -375,28 +374,29 @@ const viewportWidth = (page: Page, id: Id) =>
     .locator('[data-wave="overview"] .waveform-display__viewport')
     .evaluate((el) => el.getBoundingClientRect().width);
 
-test('zoom is per deck: the wheel zooms the lane under the pointer, the zoom command the Master deck', async ({ smoke: { page } }) => {
+test('one zoom for both decks: the wheel over a lane, the buttons of either deck and the zoom command change both', async ({ smoke: { page } }) => {
   await openWith(page);
   await holdStill(page);
-  const before = { a: await viewportWidth(page, 'a'), b: await viewportWidth(page, 'b') };
-  const lane = await box(page, 'b', '[data-wave="zoom"]');
-  await page.mouse.move(lane.x + lane.width / 2, lane.y + lane.height / 2);
-  await page.mouse.wheel(0, 600);
-  await expect.poll(() => viewportWidth(page, 'b')).toBeGreaterThan(before.b);
-  expect(await viewportWidth(page, 'a')).toBe(before.a);
-
-  const wide = await viewportWidth(page, 'b');
-  const command = async (text: string) => {
-    await page.keyboard.press('Control+k');
-    await page.keyboard.type(text);
-    await page.keyboard.press('Enter');
+  const widths = async () => [await viewportWidth(page, 'a'), await viewportWidth(page, 'b')];
+  const bothWider = async (act: () => Promise<void>) => {
+    const before = await widths();
+    await act();
+    await expect.poll(async () => (await widths()).every((w, i) => w > before[i] * 1.05)).toBe(true);
   };
-  await command('Zoom waveform out');
-  await expect.poll(() => viewportWidth(page, 'a')).toBeGreaterThan(before.a);
-  expect(await viewportWidth(page, 'b')).toBe(wide);
-  await deckOf(page, 'b').getByRole('button', { name: 'Master', exact: true }).click();
-  await command('Zoom waveform out');
-  await expect.poll(() => viewportWidth(page, 'b')).toBeGreaterThan(wide);
+  for (const id of ['a', 'b'] as const) await bothWider(() => deckOf(page, id).getByRole('button', { name: 'Zoom out' }).click());
+  const wide = await widths();
+  for (const id of ['a', 'b'] as const) await deckOf(page, id).getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await widths()).every((w, i) => w < wide[i] / 2)).toBe(true);
+  await bothWider(async () => {
+    const lane = await box(page, 'b', '[data-wave="zoom"]');
+    await page.mouse.move(lane.x + lane.width / 2, lane.y + lane.height / 2);
+    await page.mouse.wheel(0, 600);
+  });
+  await bothWider(async () => {
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('Zoom waveform out');
+    await page.keyboard.press('Enter');
+  });
 });
 
 test('zoom buttons at the left edge of each lane: quiet, clear of playhead and flags, no seek, off at the limits', async ({ smoke }) => {
@@ -414,11 +414,10 @@ test('zoom buttons at the left edge of each lane: quiet, clear of playhead and f
   }
   await holdStill(page);
   const calls = await transportCalls(smoke);
-  const before = { a: await viewportWidth(page, 'a'), b: await viewportWidth(page, 'b') };
+  const before = { a: await viewportWidth(page, 'a') };
   const out = deckOf(page, 'a').getByRole('button', { name: 'Zoom out' });
   await out.click();
   await expect.poll(() => viewportWidth(page, 'a')).toBeGreaterThan(before.a);
-  expect(await viewportWidth(page, 'b')).toBe(before.b);
   await expect.poll(() => deckOf(page, 'a').locator('.ff-dwaves__zooms').evaluate((el) => Number(getComputedStyle(el).opacity)), 'clear under the pointer').toBe(1);
   const zoomIn = deckOf(page, 'a').getByRole('button', { name: 'Zoom in' });
   await zoomIn.click();
@@ -437,7 +436,7 @@ test('zoom buttons at the left edge of each lane: quiet, clear of playhead and f
   for (let i = 0; i < 60 && (await zoomIn.isEnabled()); i++) await zoomIn.click();
   await expect(zoomIn).toBeDisabled();
   await expect(out).toBeEnabled();
-  await expect(deckOf(page, 'b').getByRole('button', { name: 'Zoom in' })).toBeEnabled();
+  await expect(deckOf(page, 'b').getByRole('button', { name: 'Zoom in' }), 'the other deck is at the limit too').toBeDisabled();
 });
 
 test('the empty deck B has no zoom buttons and no "+"', async ({ smoke: { page } }) => {
@@ -506,7 +505,7 @@ test('the title line starts with the letter, hotswap directly right of it, then 
   await expect.poll(() => hotswap(page, 'b').evaluate((el) => getComputedStyle(el).backgroundColor), 'white while on').toBe('rgb(237, 237, 237)');
 });
 
-test('the numbers are one column of four cells like the hot cues: BPM, key, MSTR, SYNC; the empty deck B has MSTR and SYNC only', async ({ smoke: { page } }) => {
+test('the numbers are one column of four cells like the hot cues: BPM, key, MASTER, SYNC; the empty deck B has MASTER and SYNC only', async ({ smoke: { page } }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loadByDoubleClick(page, track(3));
   await page.keyboard.press('Tab');
@@ -519,7 +518,7 @@ test('the numbers are one column of four cells like the hot cues: BPM, key, MSTR
     (await deckOf(page, 'a').getByRole('button', { name: 'Sync', exact: true }).boundingBox())!,
   ];
   cells.forEach((cell, i) => expect({ x: cell.x - stats.x, y: cell.y - stats.y, width: cell.width, height: cell.height }).toEqual({ x: 8, y: 8 + i * 26, width: 63, height: 21 }));
-  await expect(deckOf(page, 'a').getByRole('button', { name: 'Master', exact: true })).toHaveText('MSTR');
+  await expect(deckOf(page, 'a').getByRole('button', { name: 'Master', exact: true })).toHaveText('MASTER');
   await expect(deckOf(page, 'a').getByRole('button', { name: 'Sync', exact: true })).toHaveText('SYNC');
   // The widest number and its two arrows fit: nothing is cut and they do not touch.
   const bpm = deckField(page, 'a', 'BPM');
