@@ -1,5 +1,6 @@
-//! The filter knob of one deck: left a low-pass, right a high-pass, the middle off. Two trapezoidal
-//! (TPT) state-variable stages per channel, which stay stable while the cut-off moves.
+//! The filter knob of one deck: left takes the mids out, right is a high-pass, the middle off. Two trapezoidal
+//! (TPT) state-variable stages per channel, which stay stable while the knob moves. The mid cut is two bells
+//! side by side, so it is wide and even; at no depth a bell is exactly the dry signal.
 
 use std::f64::consts::PI;
 
@@ -7,8 +8,12 @@ use crate::mixer::Ramp;
 
 /// Knob positions this close to the middle are off.
 const DEAD_ZONE: f64 = 0.03;
+/// Centres and width of the two bells of the mid cut: even from 400 Hz to 2 kHz, bass and hats stay.
+const MID_CUT_HZ: [f64; 2] = [500.0, 1_800.0];
+const MID_CUT_Q: f64 = 0.85;
+/// Depth of the mid cut at the end of the knob.
+const MID_CUT_DB: f64 = -24.0;
 /// Cut-off at the dead zone and at the end of the knob.
-const LOW_PASS_HZ: (f64, f64) = (20_000.0, 80.0);
 const HIGH_PASS_HZ: (f64, f64) = (20.0, 8_000.0);
 const MIN_CUTOFF_HZ: f64 = 20.0;
 const MAX_CUTOFF_OF_RATE: f64 = 0.45;
@@ -30,7 +35,7 @@ const QUIET: f64 = 1e-6;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Side {
     Off,
-    LowPass,
+    MidCut,
     HighPass,
 }
 
@@ -38,20 +43,53 @@ fn side_of(knob: f64) -> Side {
     if knob.abs() <= DEAD_ZONE {
         Side::Off
     } else if knob < 0.0 {
-        Side::LowPass
+        Side::MidCut
     } else {
         Side::HighPass
     }
 }
 
-/// Cut-off of `side` at a knob position; a knob already past the middle counts as the dead zone.
-fn cutoff_hz(side: Side, knob: f64, sample_rate: f64) -> f64 {
-    let (travel, (from, to)) = match side {
-        Side::HighPass => (knob, HIGH_PASS_HZ),
-        _ => (-knob, LOW_PASS_HZ),
-    };
-    let t = ((travel - DEAD_ZONE) / (1.0 - DEAD_ZONE)).clamp(0.0, 1.0);
-    (from * (to / from).powf(t)).max(MIN_CUTOFF_HZ).min(MAX_CUTOFF_OF_RATE * sample_rate)
+/// 0 at the edge of the dead zone, 1 at the end of the knob.
+fn travel(knob: f64) -> f64 {
+    ((knob - DEAD_ZONE) / (1.0 - DEAD_ZONE)).clamp(0.0, 1.0)
+}
+
+/// Cut-off of the high-pass at a knob position; a knob already past the middle counts as the dead zone.
+fn cutoff_hz(knob: f64, sample_rate: f64) -> f64 {
+    let (from, to) = HIGH_PASS_HZ;
+    (from * (to / from).powf(travel(knob))).max(MIN_CUTOFF_HZ).min(MAX_CUTOFF_OF_RATE * sample_rate)
+}
+
+/// Depth of the mid cut at a knob position, in dB.
+fn mid_cut_db(knob: f64) -> f64 {
+    MID_CUT_DB * travel(-knob)
+}
+
+/// One stage: `signal + band_mix * band + low_mix * low`.
+#[derive(Clone, Copy)]
+struct Stage {
+    a1: f64,
+    a2: f64,
+    a3: f64,
+    band_mix: f64,
+    low_mix: f64,
+}
+
+impl Stage {
+    fn new(g: f64, damping: f64, band_mix: f64, low_mix: f64) -> Self {
+        let a1 = 1.0 / (1.0 + g * (g + damping));
+        Self { a1, a2: g * a1, a3: g * g * a1, band_mix, low_mix }
+    }
+
+    fn high_pass(g: f64, damping: f64) -> Self {
+        Self::new(g, damping, -damping, -1.0)
+    }
+
+    /// `amplitude` is the square root of the gain at the centre.
+    fn bell(g: f64, amplitude: f64) -> Self {
+        let damping = 1.0 / (MID_CUT_Q * amplitude);
+        Self::new(g, damping, damping * (amplitude * amplitude - 1.0), 0.0)
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -65,26 +103,31 @@ pub struct DeckFilter {
     knob: Ramp,
     side: Side,
     wet: f64,
-    /// `tan(pi * cutoff / rate)` at the knob's current position.
-    warped: f64,
+    /// What the knob sets on this side at its current position: the high-pass's `tan(pi * cutoff / rate)`,
+    /// or the bells' amplitude.
+    setting: f64,
+    /// `tan(pi * centre / rate)` of the bells.
+    mid_centres: [f64; 2],
     stages: [[Integrators; 2]; MAX_FILTER_CHANNELS],
 }
 
 impl DeckFilter {
     pub fn new(sample_rate: u32, knob: f64) -> Self {
+        let sample_rate = sample_rate.max(1) as f64;
         let mut filter = Self {
-            sample_rate: sample_rate.max(1) as f64,
+            sample_rate,
             knob: Ramp::at(knob),
             side: Side::Off,
             wet: 0.0,
-            warped: 0.0,
+            setting: 0.0,
+            mid_centres: MID_CUT_HZ.map(|hz| (PI * hz.min(MAX_CUTOFF_OF_RATE * sample_rate) / sample_rate).tan()),
             stages: Default::default(),
         };
         filter.reset();
         filter
     }
 
-    /// Knob position -1..1: left is a low-pass, right a high-pass, the middle is off.
+    /// Knob position -1..1: left cuts the mids, right is a high-pass, the middle is off.
     pub fn set_target(&mut self, knob: f64) {
         self.knob.go_to(knob, KNOB_SECONDS * self.sample_rate);
     }
@@ -119,12 +162,16 @@ impl DeckFilter {
 
     fn switch_to(&mut self, side: Side) {
         self.side = side;
-        self.warped = self.warped_cutoff();
+        self.setting = self.setting_now();
         self.stages = Default::default();
     }
 
-    fn warped_cutoff(&self) -> f64 {
-        (PI * cutoff_hz(self.side, self.knob.value(), self.sample_rate) / self.sample_rate).tan()
+    fn setting_now(&self) -> f64 {
+        let knob = self.knob.value();
+        match self.side {
+            Side::MidCut => 10f64.powf(mid_cut_db(knob) / 40.0),
+            _ => (PI * cutoff_hz(knob, self.sample_rate) / self.sample_rate).tan(),
+        }
     }
 
     /// Filters whole interleaved frames in place.
@@ -138,7 +185,7 @@ impl DeckFilter {
         }
     }
 
-    /// Low-pass to high-pass goes through dry: the filter fades out on the side it is on, its state
+    /// Mid cut to high-pass goes through dry: the filter fades out on the side it is on, its state
     /// is cleared and the other side fades in, however fast the knob crossed the middle.
     fn process_segment(&mut self, segment: &mut [f32], channels: usize) {
         let frames = segment.len() / channels;
@@ -150,31 +197,31 @@ impl DeckFilter {
         if self.side == Side::Off {
             return;
         }
-        let from = self.warped;
+        let from = self.setting;
         if was_moving {
-            self.warped = self.warped_cutoff();
+            self.setting = self.setting_now();
         }
-        let step = (self.warped - from) / frames as f64;
+        let step = (self.setting - from) / frames as f64;
         let fade = if side_of(self.knob.value()) == self.side { FADE_STEP } else { -FADE_STEP };
         let filtered_channels = channels.min(MAX_FILTER_CHANNELS);
 
         for (index, frame) in segment.chunks_exact_mut(channels).enumerate() {
-            let g = from + step * (index + 1) as f64;
-            let coefficients = STAGE_DAMPING.map(|damping| {
-                let a1 = 1.0 / (1.0 + g * (g + damping));
-                (damping, a1, g * a1, g * g * a1)
-            });
+            let setting = from + step * (index + 1) as f64;
+            let coefficients = match self.side {
+                Side::MidCut => self.mid_centres.map(|g| Stage::bell(g, setting)),
+                _ => STAGE_DAMPING.map(|damping| Stage::high_pass(setting, damping)),
+            };
             self.wet = (self.wet + fade).clamp(0.0, 1.0);
             for (sample, stages) in frame[..filtered_channels].iter_mut().zip(&mut self.stages) {
                 let dry = *sample as f64;
                 let mut signal = dry;
-                for (state, (damping, a1, a2, a3)) in stages.iter_mut().zip(coefficients) {
+                for (state, stage) in stages.iter_mut().zip(coefficients) {
                     let v3 = signal - state.second;
-                    let band = a1 * state.first + a2 * v3;
-                    let low = state.second + a2 * state.first + a3 * v3;
+                    let band = stage.a1 * state.first + stage.a2 * v3;
+                    let low = state.second + stage.a2 * state.first + stage.a3 * v3;
                     state.first = 2.0 * band - state.first;
                     state.second = 2.0 * low - state.second;
-                    signal = if self.side == Side::LowPass { low } else { signal - damping * band - low };
+                    signal += stage.band_mix * band + stage.low_mix * low;
                 }
                 *sample = (dry + (signal - dry) * self.wet) as f32;
             }
@@ -207,24 +254,46 @@ mod tests {
     #[test]
     fn the_knob_maps_to_the_cutoffs_of_the_contract() {
         let near = |a: f64, b: f64| assert!((a / b - 1.0).abs() < 1e-9, "{a} is not {b}");
-        near(cutoff_hz(Side::LowPass, -0.03, 48_000.0), 20_000.0);
-        near(cutoff_hz(Side::LowPass, -1.0, 48_000.0), 80.0);
-        near(cutoff_hz(Side::LowPass, -0.515, 48_000.0), (20_000.0f64 * 80.0).sqrt());
-        near(cutoff_hz(Side::HighPass, 0.03, 48_000.0), 20.0);
-        near(cutoff_hz(Side::HighPass, 1.0, 48_000.0), 8_000.0);
-        near(cutoff_hz(Side::LowPass, -0.03, 8_000.0), 3_600.0);
-        near(cutoff_hz(Side::HighPass, 1.0, 8_000.0), 3_600.0);
+        near(cutoff_hz(0.03, 48_000.0), 20.0);
+        near(cutoff_hz(0.515, 48_000.0), (20.0f64 * 8_000.0).sqrt());
+        near(cutoff_hz(1.0, 48_000.0), 8_000.0);
+        near(cutoff_hz(1.0, 8_000.0), 3_600.0);
+        near(mid_cut_db(-1.0), -24.0);
+        near(mid_cut_db(-0.515), -12.0);
+        assert_eq!(mid_cut_db(-0.03), 0.0);
+    }
+
+    #[test]
+    fn the_left_side_takes_the_mids_out_evenly_and_leaves_bass_and_hats() {
+        for rate in [44_100, 48_000] {
+            for knob in [-0.3, -0.5, -0.75, -1.0] {
+                let depth = mid_cut_db(knob);
+                for hz in [400.0, 500.0, 700.0, 1_000.0, 1_500.0, 2_000.0] {
+                    let level = response_db(knob, hz, rate);
+                    assert!((level - depth).abs() < 0.2 * -depth, "knob {knob}: {level:.1} dB at {hz} Hz, not {depth:.1}");
+                }
+                for (hz, most) in [(50.0, 0.06), (100.0, 0.16), (10_000.0, 0.10)] {
+                    let level = response_db(knob, hz, rate);
+                    assert!(level < 0.01 && level > depth * most - 0.05, "knob {knob}: {level:.2} dB at {hz} Hz");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn just_past_the_dead_zone_the_mid_cut_starts_from_the_dry_sound() {
+        let level = response_db(-0.031, 1_000.0, 48_000);
+        assert!(level.abs() < 0.05, "{level:.3} dB");
     }
 
     #[test]
     fn the_cutoff_is_the_minus_3_db_point_and_the_slope_is_24_db_per_octave() {
         for rate in [44_100, 48_000] {
-            for knob in [-0.9, -0.6, -0.35, 0.35, 0.6, 0.9] {
-                let side = side_of(knob);
-                let cutoff = cutoff_hz(side, knob, rate as f64);
+            for knob in [0.35, 0.6, 0.9] {
+                let cutoff = cutoff_hz(knob, rate as f64);
                 let at_cutoff = response_db(knob, cutoff, rate);
                 assert!((at_cutoff + 3.01).abs() < 0.2, "knob {knob}: {at_cutoff:.2} dB at {cutoff:.0} Hz");
-                let octave = if side == Side::LowPass { 2.0 } else { 0.5 };
+                let octave = 0.5;
                 let (one, two) = (response_db(knob, cutoff * octave, rate), response_db(knob, cutoff * octave * octave, rate));
                 if cutoff * octave * octave < rate as f64 * 0.45 {
                     assert!(one - two > 22.0, "knob {knob}: {:.1} dB per octave", one - two);

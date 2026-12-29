@@ -253,10 +253,19 @@ fn a_filter_that_is_off_changes_nothing_with_both_decks_running() {
 
 #[test]
 fn the_filter_knob_cuts_where_the_contract_says() {
-    let cutoff = 20_000.0 * (80.0f64 / 20_000.0).powf((0.6 - 0.03) / 0.97);
-    for (hz, expected_db, tolerance) in [(cutoff, -3.0, 1.0), (cutoff * 2.0, -24.1, 1.5), (cutoff / 4.0, 0.0, 0.2)] {
+    let cutoff = 20.0 * (8_000.0f64 / 20.0).powf((0.6 - 0.03) / 0.97);
+    let depth = -24.0 * (0.6 - 0.03) / 0.97;
+    for (knob, hz, expected_db, tolerance) in [
+        (0.6, cutoff, -3.0, 1.0),
+        (0.6, cutoff / 2.0, -24.1, 1.5),
+        (0.6, cutoff * 4.0, 0.0, 0.2),
+        (-0.6, 500.0, depth, 2.0),
+        (-0.6, 1_000.0, depth, 2.0),
+        (-0.6, 60.0, 0.0, 1.0),
+        (-0.6, 10_000.0, 0.0, 1.5),
+    ] {
         let decks = TwoDecks::new(128);
-        decks.engine().mixer_set_filter(Deck::A, -0.6);
+        decks.engine().mixer_set_filter(Deck::A, knob);
         decks.play(Deck::A, &tone(hz, 0.5, 3), 0.0, 3_000);
         decks.render(4_800);
         let db = 20.0 * (level_at(&decks.render(24_000), hz) / 0.5).log10();
@@ -474,7 +483,7 @@ fn a_rebuilt_output_keeps_the_mixer_and_the_loaded_tracks() {
     let decks = TwoDecks::new(128);
     let engine = decks.engine();
     engine.mixer_set_crossfader(1.0, None);
-    engine.mixer_set_filter(Deck::B, -1.0);
+    engine.mixer_set_filter(Deck::B, 1.0);
     engine.mixer_set_master(Deck::B);
     engine.deck_set_key_lock(Deck::B, false);
     engine.deck_set_sync(Deck::A, false);
@@ -506,7 +515,7 @@ fn a_rebuilt_output_keeps_the_mixer_and_the_loaded_tracks() {
         assert_level(&out, 440.0, 0.0, "deck A behind the crossfader");
         assert_level(&out, 1_000.0, 0.0, "deck B behind its filter");
         let inner = engine.lock();
-        assert_eq!((inner.mixer.crossfader().0, inner.mixer.filter(Deck::B)), (1.0, -1.0));
+        assert_eq!((inner.mixer.crossfader().0, inner.mixer.filter(Deck::B)), (1.0, 1.0));
         assert!(!inner.deck(Deck::B).tempo.target().key_lock);
         assert!(inner.deck(Deck::B).grid.is_some(), "the grid was lost with the output");
     }

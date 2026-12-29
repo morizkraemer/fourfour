@@ -1,12 +1,12 @@
 <script>
   /*
     Filter knob of a deck, 270 degrees of travel. 12 o'clock is off (a detent, marked by the tick in the gap of the
-    ring), left is low-pass, right is high-pass; the lit arc runs from the detent to the pointer.
+    ring), left takes the mids out, right is high-pass (the bass goes first); the lit arc runs from the detent to the pointer.
     Drag up or down, Shift for fine, double-click or Mod+click for off, arrow keys when focused. A drag leaves the
     keyboard focus where it was, so the arrow keys keep moving through the track list.
   */
   import './filter-knob.css';
-  import { filterCutoffHz, filterLabel, snapFilter, stepFilter } from '../utils/filter.js';
+  import { filterLabel, filterSide, snapFilter, stepFilter } from '../utils/filter.js';
   import { verticalDrag } from '../utils/vertical-drag.js';
 
   const uid = $props.id();
@@ -39,7 +39,7 @@
     return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${R} ${R} 0 0 ${to > from ? 1 : 0} ${x2.toFixed(2)} ${y2.toFixed(2)}`;
   }
 
-  const TRACK_LP = arc(-SWEEP, -GAP);
+  const TRACK_MID = arc(-SWEEP, -GAP);
   const TRACK_HP = arc(GAP, SWEEP);
 
   let el = $state(null);
@@ -48,7 +48,7 @@
 
   let v = $derived(Math.max(-1, Math.min(1, Number(value) || 0)));
   let deg = $derived(v * SWEEP);
-  let side = $derived(filterCutoffHz(v) === null ? 0 : Math.sign(v));
+  let side = $derived(filterSide(v));
   let tip = $derived(point(deg, 13.5));
   let tail = $derived(point(deg, 5.5));
   let held = $derived(dragging || still === 'drag');
@@ -117,7 +117,7 @@
   aria-valuenow={Math.round(v * 100)}
   aria-valuetext={filterLabel(v)}
   aria-disabled={disabled}
-  title={disabled || held ? undefined : `${label}: drag up or down, Shift for fine, double-click for off`}
+  title={disabled || held ? undefined : `${label}: left takes the mids out, right the bass. Drag up or down, Shift for fine, double-click for off`}
   {onpointerdown}
   onmousedown={(e) => e.preventDefault()}
   ondblclick={() => !disabled && reset()}
@@ -128,7 +128,7 @@
       <linearGradient id="{uid}-top" x1="0" y1="0" x2="0" y2="1"><stop class="ff-knob__top-hi" offset="0" /><stop class="ff-knob__top-lo" offset="1" /></linearGradient>
       <linearGradient id="{uid}-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.34" /><stop offset="0.45" stop-color="#fff" stop-opacity="0.04" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></linearGradient>
     </defs>
-    <path class="ff-knob__track" d={TRACK_LP} />
+    <path class="ff-knob__track" d={TRACK_MID} />
     <path class="ff-knob__track" d={TRACK_HP} />
     {#if Math.abs(deg) > GAP}<path class="ff-knob__fill" d={arc(side * GAP, deg)} />{/if}
     <line class="ff-knob__detent" x1={C} y1="1.2" x2={C} y2="5.2" />
@@ -138,6 +138,6 @@
     <circle class="ff-knob__top" cx={C} cy={C} r="12.2" fill="url(#{uid}-top)" />
     <line class="ff-knob__pointer" x1={tail[0]} y1={tail[1]} x2={tip[0]} y2={tip[1]} />
   </svg>
-  <span class="ff-knob__ends"><span class:ff-knob__end--lit={side < 0}>LP</span><span class:ff-knob__end--lit={side > 0}>HP</span></span>
+  <span class="ff-knob__ends"><span class:ff-knob__end--lit={side < 0}>MID</span><span class:ff-knob__end--lit={side > 0}>HP</span></span>
   {#if held}<span class="ff-knob__readout">{filterLabel(v)}</span>{/if}
 </div>

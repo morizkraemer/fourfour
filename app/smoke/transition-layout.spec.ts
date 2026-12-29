@@ -294,7 +294,7 @@ for (const width of [1280, 1440]) {
     const done = deckOf(page, 'b').getByRole('button', { name: 'Done', exact: true });
     expect(await done.boundingBox(), 'Done stands where Grid was').toEqual(grid);
     expect(await parts('b')).toEqual({ inside: true, apart: true });
-    await expect(deckOf(page, 'b').locator('.ff-dtitle__artist'), 'beside the grid tools only the title, where both do not fit').toBeVisible({ visible: width > 1280 });
+    await expect(deckOf(page, 'b').locator('.ff-dtitle__artist'), 'the grid tools leave room for the artist').toBeVisible();
     await shot(page, `long-grid-${width}`);
     await done.click();
     await expect(deckOf(page, 'b').getByRole('button', { name: 'Grid', exact: true })).toBeVisible();

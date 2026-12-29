@@ -63,9 +63,9 @@ async function withProblems(page: Page, missing: number[]) {
   await rows(page).first().waitFor();
 }
 
-test('the status chip rests as the track count and opens the panel while idle', async ({ smoke: { page } }) => {
+test('the status chip rests as the Import button and opens the panel while idle', async ({ smoke: { page } }) => {
   await expect(button(page)).toHaveAttribute('data-activity', 'rest');
-  await expect(button(page)).toHaveText(/^[\d,]+ tracks$/);
+  await expect(button(page)).toHaveText('Import');
   await page.screenshot({ path: `${SHOTS}/rest.png`, clip: TOP_BAR_CLIP });
   await button(page).click();
   await expect(menu(page)).toBeVisible();
@@ -109,7 +109,7 @@ test('the result shows for a few seconds, then the button returns to rest', asyn
   await expect(button(page)).toHaveText('Added 2');
   await page.screenshot({ path: `${SHOTS}/result.png`, clip: TOP_BAR_CLIP });
   await expect(button(page)).toHaveAttribute('data-activity', 'rest', { timeout: 9000 });
-  await expect(button(page)).toHaveText(/ tracks$/);
+  await expect(button(page)).toHaveText('Import');
 });
 
 test('the popover keeps the full last-import summary after the button rests', async ({ smoke: { page } }) => {

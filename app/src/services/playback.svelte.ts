@@ -517,7 +517,7 @@ export async function mixerSetCrossfader(value: number, rampMs?: number): Promis
   await invoke('mixer_set_crossfader', { value, rampMs: rampMs ?? null });
 }
 
-/** Below 0 low-pass, above 0 high-pass, 0 off. */
+/** Below 0 the mids go, above 0 high-pass, 0 off. */
 export async function mixerSetFilter(deck: DeckId, value: number): Promise<void> {
   if (useMock()) {
     mockMixer.filter[deck] = clampKnob(value);

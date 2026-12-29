@@ -126,9 +126,9 @@ test('the full field state keeps the dropdown under the top bar field', async ({
   await page.screenshot({ path: `${SHOTS}/field-dropdown.png` });
 });
 
-test('the track count is the status chip button and opens the activity panel', async ({ smoke: { page } }) => {
+test('the Import button is the status chip at rest and opens the activity panel', async ({ smoke: { page } }) => {
   const chip = page.locator('[data-library-status]');
-  await expect(chip).toContainText('tracks');
+  await expect(chip).toHaveText('Import');
   expect(await chip.evaluate((el) => el.tagName)).toBe('BUTTON');
   expect(await chip.evaluate((el) => getComputedStyle(el).cursor)).toBe('pointer');
   await chip.click();
