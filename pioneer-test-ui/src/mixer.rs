@@ -36,9 +36,6 @@ const LIMITER_RELEASE_SECONDS: f64 = 0.15;
 const LIMITER_RELEASED: f64 = 0.9999;
 /// Grid edits the callback can leave waiting before the control side keeps the newest back.
 const GRID_QUEUE: usize = 32;
-/// An aligned start waits at most this long for the running deck; from further ahead it skips on to
-/// the next place that fits.
-const MAX_START_WAIT_MS: f64 = 150.0;
 /// Silent chunks a late start may play in one go to catch up with the running deck.
 const CATCH_UP_CHUNKS: usize = 4;
 /// Further behind than this, priming again closer by is quicker than catching up.
@@ -154,6 +151,7 @@ pub(crate) struct Heard {
     pub generation: u64,
     /// While the deck waits for an aligned start, the place it waits at.
     pub frames: f64,
+    pub waiting: bool,
     /// Newest grid update the callback has taken in.
     pub grid_revision: u64,
     /// Ratio without the phase correction while the deck follows the Master, else 0.
@@ -161,7 +159,7 @@ pub(crate) struct Heard {
     pub phase_error_ms: f64,
 }
 
-const HEARD_WORDS: usize = 5;
+const HEARD_WORDS: usize = 6;
 
 /// Both decks' [`Heard`], taken at the same instant.
 pub(crate) struct Positions(Snapshot<{ 2 * HEARD_WORDS }>);
@@ -179,6 +177,7 @@ impl Positions {
                 heard.grid_revision,
                 heard.synced_ratio.to_bits(),
                 heard.phase_error_ms.to_bits(),
+                heard.waiting as u64,
             ]
         });
         self.0.write(std::array::from_fn(|i| words[i / HEARD_WORDS][i % HEARD_WORDS]));
@@ -192,6 +191,7 @@ impl Positions {
             grid_revision: words[at + 2],
             synced_ratio: f64::from_bits(words[at + 3]),
             phase_error_ms: f64::from_bits(words[at + 4]),
+            waiting: words[at + 5] != 0,
         })
     }
 }
@@ -669,6 +669,7 @@ impl Strip {
             // 0 until the words are in: only they say where the deck waits.
             generation: self.stream.map_or(0, |s| s.generation),
             frames: self.heard_frames(),
+            waiting: self.is_waiting(),
             grid_revision: self.grids.revision,
             synced_ratio: self.synced_ratio,
             phase_error_ms: self.phase_error_ms,
@@ -794,8 +795,7 @@ impl Meeting<'_> {
     /// now. A little below 0 means it can wait there.
     fn beats_to_go(&self, frame: f64, after: f64) -> f64 {
         let beat = self.own.beat_coord(self.stream.position_ms(frame, self.sample_rate));
-        let max_wait = MAX_START_WAIT_MS / 1000.0 * self.sample_rate as f64 * self.beats_per_frame;
-        let early = max_wait.min(self.rule.period() / 2.0);
+        let early = self.rule.longest_wait(self.beats_per_frame * self.sample_rate as f64);
         self.rule.beats_to_go(beat, self.running, self.running_ms + after * self.running_ms_per_frame, early)
     }
 

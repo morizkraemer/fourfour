@@ -196,11 +196,10 @@ fn the_first_beat_after_an_aligned_start_is_on_the_masters_beat() {
         let mut out = render_ms(&decks, 1_310.0);
         let song = clicks(Deck::B, rate, bpm_b, 350.0, 20.0);
         play(&decks, Deck::B, &song, start_ms, Align::Beat);
-        let waiting = tick_of(&decks, Deck::B);
-        assert!(waiting.playing, "{what}");
+        assert!(tick_of(&decks, Deck::B).playing, "{what}");
         let half_a_beat = 30_000.0 / bpm_b + 1.0;
-        let from_wanted = (waiting.position_ms - start_ms).abs();
-        assert!(from_wanted <= half_a_beat || start_ms == 0.0, "{what}: starts at {}", waiting.position_ms);
+        let waits_at = decks.position(Deck::B);
+        assert!((waits_at - start_ms).abs() <= half_a_beat || start_ms == 0.0, "{what}: starts at {waits_at}");
         out.extend(render_ms(&decks, 3_500.0));
         let offsets = offsets(&out);
         assert!(offsets.len() >= 3, "{what}: {offsets:?}");
@@ -244,7 +243,7 @@ fn bars_start_on_bars_at_any_tempo_with_a_slow_decoder_too() {
                     let song = clicks(Deck::B, RATE, bpm_b, 350.0, 40.0);
                     let bar_ms = song.grid[8].time_ms;
                     play(&decks, Deck::B, &song, bar_ms, Align::Bar);
-                    let target_ms = tick_of(&decks, Deck::B).position_ms;
+                    let target_ms = decks.position(Deck::B);
                     out.extend(render_paced(&decks, 400.0));
                     let now_ms = tick_of(&decks, Deck::B).position_ms;
                     assert!(now_ms > target_ms && now_ms < target_ms + 500.0, "{what}: {target_ms} to {now_ms}");
@@ -258,6 +257,79 @@ fn bars_start_on_bars_at_any_tempo_with_a_slow_decoder_too() {
                     }
                 });
             }
+        }
+    });
+}
+
+/// How far deck B's shown position is from deck A's grid, both from the same tick. Bar on bar for `Align::Bar`.
+fn shown_apart_ms(decks: &TwoDecks, a: &GridTable, b: &GridTable, bpm_b: f64, align: Align) -> f64 {
+    let [at_a, at_b] = DECKS.map(|deck| tick_of(decks, deck).position_ms);
+    let beats = b.bar_coord(at_b) - a.bar_coord(at_a);
+    let period = if align == Align::Bar { 4.0 } else { 1.0 };
+    (beats - (beats / period).round() * period) * 60_000.0 / bpm_b
+}
+
+#[test]
+fn a_deck_that_waits_for_its_start_is_shown_on_the_grid_and_moving() {
+    let cases = [
+        (126.0, Align::Bar, true, 0, 128),
+        (126.0, Align::Bar, true, 200, 512),
+        (120.0, Align::Bar, true, 60, 1_024),
+        (126.0, Align::Beat, true, 700, 256),
+        (126.0, Align::Bar, false, 60, 256),
+    ];
+    for (bpm_b, align, sync, delay_ms, block) in cases {
+        let what = format!("{bpm_b} BPM, {align:?}, sync {sync}, {delay_ms} ms late, buffers of {block}");
+        let decks = mixing(block);
+        decks.engine().deck_set_sync(Deck::B, sync);
+        let (a, b) = (clicks(Deck::A, RATE, 120.0, 130.0, 20.0), clicks(Deck::B, RATE, bpm_b, 350.0, 20.0));
+        play(&decks, Deck::A, &a, 0.0, Align::None);
+        render_ms(&decks, 1_310.0);
+        decks.engine().lock().deck_mut(Deck::B).decode_delay = Duration::from_millis(delay_ms);
+        let start_ms = b.grid[8].time_ms;
+        play(&decks, Deck::B, &b, start_ms, align);
+
+        let (table_a, table_b) = (a.table(), b.table());
+        let step_ms = block as f64 * 1000.0 / RATE as f64;
+        let mut ran_ms = 0.0;
+        while ran_ms < delay_ms as f64 + 150.0 {
+            // Without sync the deck leaves the grid at its own tempo once it runs.
+            if sync || decks.engine().lock().positions.read()[Deck::B.index()].waiting {
+                let apart_ms = shown_apart_ms(&decks, &table_a, &table_b, bpm_b, align);
+                assert!(apart_ms.abs() < 1.0, "{what}: shown {apart_ms:.2} ms off after {ran_ms:.0} ms");
+            }
+            render_paced(&decks, step_ms + 0.01);
+            ran_ms += step_ms;
+        }
+        let from_start_ms = tick_of(&decks, Deck::B).position_ms - start_ms;
+        assert!((-300.0..240_000.0 / bpm_b + ran_ms).contains(&from_start_ms), "{what}: {from_start_ms} ms from the start");
+    }
+}
+
+#[test]
+fn a_replaced_candidate_needs_no_correction_from_its_first_sample_on() {
+    thread::scope(|scope| {
+        for (block, delay_ms) in [(128, 0), (512, 200), (1_024, 60), (1_024, 700)] {
+            scope.spawn(move || {
+                let decks = mixing(block);
+                play(&decks, Deck::A, &clicks(Deck::A, 44_100, 120.0, 130.0, 30.0), 0.0, Align::None);
+                render_ms(&decks, 700.0);
+                decks.engine().lock().deck_mut(Deck::B).decode_delay = Duration::from_millis(delay_ms);
+                for bpm_b in [126.0, 120.0, 124.0] {
+                    let what = format!("{bpm_b} BPM, {delay_ms} ms late, buffers of {block}");
+                    let song = clicks(Deck::B, 44_100, bpm_b, 350.0, 30.0).with_whole_ms();
+                    play(&decks, Deck::B, &song, song.grid[16].time_ms, Align::Bar);
+                    let mut out = Vec::new();
+                    while out.len() < ((1_300 + delay_ms as usize) * RATE as usize / 1_000) * 2 {
+                        out.extend(render_paced(&decks, block as f64 * 1000.0 / RATE as f64 + 0.01));
+                        let tick = tick_of(&decks, Deck::B);
+                        assert!(tick.phase_error_ms.abs() < 0.1, "{what}: {} ms", tick.phase_error_ms);
+                    }
+                    // The last candidate fades out in the first few milliseconds.
+                    let offsets = offsets(&out[RATE as usize / 50 * 2..]);
+                    assert!(offsets.len() >= 2 && worst(&offsets) < 2.0, "{what}: {offsets:?}");
+                }
+            });
         }
     });
 }
@@ -751,12 +823,12 @@ fn a_deck_paused_or_moved_while_it_waits_rests_at_its_place() {
     play(&decks, Deck::A, &a, 0.0, Align::None);
     render_ms(&decks, 800.0);
     play(&decks, Deck::B, &b, 4_000.0, Align::Beat);
-    let place = tick_of(&decks, Deck::B).position_ms;
+    let place = decks.position(Deck::B);
     decks.render(256);
-    let waiting = tick_of(&decks, Deck::B);
-    assert!(waiting.playing && (waiting.position_ms - place).abs() < 60.0, "{place} {waiting:?}");
+    let waiting_at = decks.position(Deck::B);
+    assert!(decks.is_playing(Deck::B) && (waiting_at - place).abs() < 60.0, "{place} {waiting_at}");
     let paused = decks.engine().deck_pause(Deck::B).unwrap();
-    assert_eq!(paused.position_ms, waiting.position_ms);
+    assert_eq!(paused.position_ms, waiting_at);
     let out = render_ms(&decks, 300.0);
     assert!(channel(&out, Deck::B).iter().all(|s| *s == 0.0), "it started after the pause");
     assert_eq!(decks.position(Deck::B), paused.position_ms);

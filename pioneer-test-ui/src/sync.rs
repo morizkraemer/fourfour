@@ -30,6 +30,10 @@ const CALM_BEFORE_FINE_MS: f64 = 1_000.0;
 const BEND_ABOVE_MS: f64 = 0.1;
 const BEND_UNTIL_MS: f64 = 0.02;
 
+/// An aligned start waits at most this long for the running deck; from further ahead it skips on to
+/// the next place that fits.
+const MAX_START_WAIT_SECONDS: f64 = 0.15;
+
 /// A track's beats in milliseconds, strictly increasing, at least two. The first interval runs on
 /// before the first beat and the last one after the last beat, so every position has a phase.
 #[derive(Clone, Debug, PartialEq)]
@@ -345,6 +349,11 @@ impl StartRule {
             Align::Bar => BEATS_PER_BAR * self.multiple.value().min(1.0),
             Align::None | Align::Beat => self.multiple.value().min(1.0),
         }
+    }
+
+    /// How many beats the starting deck may wait for the running one, itself playing `beats_per_second`.
+    pub fn longest_wait(&self, beats_per_second: f64) -> f64 {
+        (MAX_START_WAIT_SECONDS * beats_per_second).min(self.period() / 2.0)
     }
 
     /// Beats from `beat` on to the aligned place, in `-early..period - early`.

@@ -886,6 +886,35 @@ impl Inner {
         }
     }
 
+    /// Where a deck that waits for its aligned start is shown: in step with the running deck, so that it reaches the
+    /// place it waits at when it starts to sound. A place that stands still until then would leave the wave, which
+    /// scrolls on by itself, ahead of the audio. `None` for a deck that waits for nothing.
+    fn run_in_position(&self, deck: Deck, heard: [Heard; 2]) -> Option<f64> {
+        let (state, other) = (self.deck(deck), self.deck(deck.other()));
+        let (own_heard, other_heard) = (heard[deck.index()], heard[deck.other().index()]);
+        let stream = state.stream.filter(|s| s.align != Align::None)?;
+        let has_started = own_heard.generation == stream.generation && !own_heard.waiting;
+        let other_runs = self.mixer.is_playing(deck.other())
+            && !other_heard.waiting
+            && other.stream.is_some_and(|s| s.generation == other_heard.generation);
+        if has_started || !other_runs {
+            return None;
+        }
+        let (grid, running) = (state.grid.as_ref()?, other.grid.as_ref()?);
+        let waits_at = state.position_now(own_heard, self.sample_rate());
+        let running_ms = other.position_now(other_heard, self.sample_rate());
+        let speed = grid.local_bpm(waits_at) * self.base_ratio(deck, heard);
+        let running_speed = running.local_bpm(running_ms) * other.tempo.live_ratio();
+        let rule = StartRule {
+            align: stream.align,
+            first_beat: stream.first_beat,
+            multiple: Multiple::nearest(running_speed / speed),
+        };
+        let beat = grid.beat_coord(waits_at);
+        let to_go = rule.beats_to_go(beat, running, running_ms, rule.longest_wait(speed / 60.0));
+        Some(state.clamp_position(grid.time_at(beat + to_go)))
+    }
+
     fn deck_tick(&self, deck: Deck, playing: bool, heard: [Heard; 2]) -> DeckTick {
         let state = self.deck(deck);
         let unloaded = DeckTick::unloaded(state.seq, self.sync_state(deck));
@@ -895,7 +924,10 @@ impl Inner {
         let phase_error_ms = if unloaded.sync == SyncState::Locked { heard[deck.index()].phase_error_ms } else { 0.0 };
         DeckTick {
             loaded: true,
-            position_ms: state.position_now(heard[deck.index()], self.sample_rate()),
+            position_ms: self
+                .run_in_position(deck, heard)
+                .filter(|_| playing)
+                .unwrap_or_else(|| state.position_now(heard[deck.index()], self.sample_rate())),
             duration_ms: state.duration_ms,
             playing,
             tempo_ratio: state.tempo.live_ratio() as f32,

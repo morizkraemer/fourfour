@@ -64,7 +64,7 @@ pub struct DeckTick {
     /// Raised by every transport command on this deck; a tick shows the state after command `seq`.
     pub seq: u64,
     pub loaded: bool,
-    /// Heard position in source time.
+    /// Heard position in source time; before an aligned start sounds, the place in step with the running deck.
     pub position_ms: f64,
     pub duration_ms: u64,
     /// True from the play command on, also while the voice waits for its aligned start.
