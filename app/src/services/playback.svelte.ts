@@ -36,7 +36,7 @@ export interface DeckTick {
   /** The tick shows the state after this deck's command `seq`; drop it when a later one was sent. */
   seq: number;
   loaded: boolean;
-  /** Heard position in source time, fractional. */
+  /** Heard position in source time, fractional; before an aligned start sounds, the place in step with the running deck. */
   position_ms: number;
   duration_ms: number;
   playing: boolean;

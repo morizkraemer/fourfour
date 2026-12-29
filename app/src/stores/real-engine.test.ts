@@ -39,6 +39,8 @@ import { decks, ejectDeck, hotswapPick, loadToDeck, mixer, setCrossfader, setMas
 import { library } from './library.svelte.ts';
 import { clearPlayerTrack, loadPlayerTrack, queuePlayAfterLoad, setExpanded } from './player.svelte.ts';
 
+import { shownApart, showWave, stubPage } from './shown-wave.svelte.ts';
+
 const BINARY = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env.FF_ENGINE_BIN;
 const { a, b } = decks;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -140,6 +142,7 @@ describe.skipIf(!BINARY)('the deck stores on the real engine', () => {
     await makeTrack(6, 'b', 126, 40, 12);
     await makeTrack(7, 'b', 128, 40, 20);
     tracks[7].path += '.gone';
+    await makeTrack(8, 'b', 124, 350, 90);
   }, 60_000);
 
   afterAll(() => {
@@ -253,6 +256,25 @@ describe.skipIf(!BINARY)('the deck stores on the real engine', () => {
     };
     expect(Math.abs(intoBar(a, 1) - intoBar(b, 2))).toBeLessThan(0.05);
     toggleHotswap();
+  });
+
+  it('shows a hotswapped track on the grid from the first frame on, as it is heard', async () => {
+    stubPage();
+    const waves = { a: showWave(a), b: showWave(b) };
+    await playOnA(1, 20_000);
+    await wait(1_500);
+    toggleHotswap();
+    for (const id of [8, 2, 8, 2]) {
+      await hotswapPick(library.tracks[id - 1]);
+      const grids = { a: tracks[1].beats, b: tracks[id].beats };
+      const shownMs = await watch(1_000, () => shownApart(waves, grids) * 500);
+      expect(worst(shownMs), shownMs.map(Math.round).join(' ')).toBeLessThan(25);
+      await wait(1_137);
+      expect(worst(await apartMs(2_000))).toBeLessThan(2);
+    }
+    toggleHotswap();
+    waves.a.close();
+    waves.b.close();
   });
 
   it('the end of the Master hands over at the tempo being played', async () => {

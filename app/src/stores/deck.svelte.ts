@@ -49,6 +49,8 @@ import {
 } from './player-track.ts';
 import { afterNextPaint, cachedZoomDetail, loadZoomDetail } from './zoom-detail.ts';
 import { PlayheadClock } from '../../../prototyping/viewport/design-system/playhead-clock.js';
+import { tick } from 'svelte';
+import { shownStartMs } from '../lib/alignedStart.ts';
 import { createCommandSequence } from '../lib/commandSequence.ts';
 import { followRatio } from '../lib/followTempo.ts';
 import type { Persister } from '../lib/persister.ts';
@@ -353,6 +355,23 @@ export function createDeck(id: DeckId): Deck {
     return other()?.state.playing && follower?.state.syncOn ? 'beat' : 'none';
   }
 
+  /** Where a start from `ms` is shown right away: already in step with the deck it is lined up with. */
+  function shownStart(ms: number, align: Align): number {
+    const running = other();
+    const { track: runningTrack, playing, baseRatio } = running?.state ?? {};
+    const ratio = state.baseRatio;
+    return shownStartMs({
+      ms,
+      align,
+      beats: engineBeats,
+      ratio,
+      stretched: tempo.state.keyShift !== 0 || (tempo.state.keyLock && Math.abs(ratio - 1) > 1e-4),
+      running: running && runningTrack && playing
+        ? { beats: runningTrack.beats, positionMs: running.currentPositionMs(), ratio: baseRatio ?? 1 }
+        : null,
+    });
+  }
+
   /**
    * False when the engine refused. The grid goes along on every start: the engine loses it with its track, e.g. when
    * the output device changes.
@@ -364,7 +383,12 @@ export function createDeck(id: DeckId): Deck {
     if (!track || generation !== loadGeneration) return true;
     const { align = startAlign(), fresh = false } = opts;
     state.error = null;
-    placePlayhead(ms);
+    placePlayhead(shownStart(ms, align));
+    if (align !== 'none' && !state.playing) {
+      // The waves show a playhead that is placed at rest as it is, but ease one that moves while it plays.
+      await tick();
+      if (generation !== loadGeneration) return true;
+    }
     state.playing = true;
     try {
       await send(
@@ -373,6 +397,7 @@ export function createDeck(id: DeckId): Deck {
       );
       return true;
     } catch (err) {
+      if (generation === loadGeneration) placePlayhead(ms);
       reportFailure(err);
       return false;
     }
@@ -680,7 +705,7 @@ export function createDeck(id: DeckId): Deck {
     state.error = null;
     state.playing = false;
     state.loading = !analysis;
-    placePlayhead(atMs);
+    placePlayhead(startsPlaying ? shownStart(atMs, align) : atMs);
     loadZoomDetailAfterPaint(track.id, generation);
     if (analysis) performance.mark('ff:player-ready');
 
