@@ -16,7 +16,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 import { currentTime, currentTimeMs, player } from './player.svelte.ts';
 
 function loadAt(totalSeconds: number, seconds: number) {
-  player.track = { totalSeconds, durationMs: totalSeconds * 1000 } as typeof player.track;
+  player.track = { totalSeconds, durationMs: totalSeconds * 1000, beats: [] as unknown[] } as typeof player.track;
   player.progress = seconds / totalSeconds;
 }
 

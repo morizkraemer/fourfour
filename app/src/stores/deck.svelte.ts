@@ -20,7 +20,7 @@ import { commandErrorKind, commandErrorPath, type ErrorKind } from '../services/
 import { library, libraryTrackById, requestBackgroundAnalysis } from './library.svelte.ts';
 import { cuesOf, flushCueEdits, loadCuesFromPayload, onCueSaveError } from './cues.svelte.ts';
 import { fileStateOf, noteBlockedLoad } from './file-status.svelte.ts';
-import { quantizeMs } from './quantize.svelte.ts';
+import { quantize, quantizeMs } from './quantize.svelte.ts';
 import { deckTempo, forgetReportedSync, reportSync, reportedSync } from './tempo.svelte.ts';
 import {
   crossfaderLock,
@@ -55,7 +55,8 @@ import { createCommandSequence } from '../lib/commandSequence.ts';
 import { followRatio } from '../lib/followTempo.ts';
 import type { Persister } from '../lib/persister.ts';
 import { clampPercent, percentFromRatio, ratioFromPercent } from '../lib/tempo.ts';
-import { initialCuePointMs } from '../lib/cues.ts';
+import { savedCuePointMs } from '../lib/cues.ts';
+import { firstBarMs } from '../lib/firstBar.ts';
 import { isUnplayable } from '../lib/fileHealth.ts';
 import { failureText, playbackFailureText } from '../lib/userErrors.ts';
 import {
@@ -64,6 +65,7 @@ import {
   cueTap,
   initialCueButton,
   playWhileCueHeld,
+  type CueButtonState,
   type CueCommand,
   type CueTransport,
 } from '../lib/cueButton.ts';
@@ -194,6 +196,8 @@ export function createDeck(id: DeckId): Deck {
   let multiplier: number | null = null;
   let cueButton = initialCueButton();
   let cueButtonTrackId: number | null = null;
+  /** Loaded without a finished grid and not used since: once that is there the playhead goes to its first bar. */
+  let waitsForFirstBar = false;
   let clockSeq: number | undefined;
   /**
    * Where a paused playhead rests. A seek between two milliseconds may be reported back rounded; while paused at the
@@ -206,6 +210,11 @@ export function createDeck(id: DeckId): Deck {
   let seekTargetAt = 0;
 
   const other = () => deckById(otherDeckId(id));
+
+  const firstBar = ({ bandsOverview, bands, beats, durationMs }: PlayerTrack): number | null =>
+    firstBarMs({ bands: bands ?? bandsOverview, beats, durationMs });
+
+  const automaticCue = (ms = 0): CueButtonState => ({ ...initialCueButton(ms), automatic: true });
 
   const gridBpm = (track: PlayerTrack | null | undefined): number | null => {
     const interval = beatIntervalMs(track?.beats ?? []);
@@ -283,6 +292,16 @@ export function createDeck(id: DeckId): Deck {
     engineBeats = next.beats;
     forgetReportedSync();
     sendGrid();
+    cueUpFirstBar();
+  }
+
+  /** An automatic cue point follows the first bar of the grid; a deck still waiting for that bar goes there, once. */
+  function cueUpFirstBar() {
+    const barMs = loaded && firstBar(loaded);
+    if (barMs === null) return;
+    if (cueButton.automatic) cueButton = { ...cueButton, cuePointMs: barMs };
+    if (waitsForFirstBar && !state.playing) placePlayhead(barMs);
+    waitsForFirstBar = false;
   }
 
   /** Also for a track that has not played yet: the other deck may follow it already. */
@@ -300,7 +319,8 @@ export function createDeck(id: DeckId): Deck {
     loadCuesFromPayload(trackId, analysis.cue_points);
     if (cueButtonTrackId === trackId) return;
     cueButtonTrackId = trackId;
-    cueButton = initialCueButton(initialCuePointMs(cuesOf(trackId)));
+    const savedMs = savedCuePointMs(cuesOf(trackId));
+    if (savedMs !== null && cueButton.automatic) cueButton = initialCueButton(savedMs);
   }
 
   // ── Transport ────────────────────────────────────────────────────────────
@@ -355,6 +375,9 @@ export function createDeck(id: DeckId): Deck {
     return other()?.state.playing && follower?.state.syncOn ? 'beat' : 'none';
   }
 
+  /** A track that starts at its first bar goes bar on bar with a deck that plays, with quantize or sync on. */
+  const firstBarAlign = (): Align => (other()?.state.playing && (quantize.on || startAlign() !== 'none') ? 'bar' : 'none');
+
   /** Where a start from `ms` is shown right away: already in step with the deck it is lined up with. */
   function shownStart(ms: number, align: Align): number {
     const running = other();
@@ -382,6 +405,7 @@ export function createDeck(id: DeckId): Deck {
     const track = loaded;
     if (!track || generation !== loadGeneration) return true;
     const { align = startAlign(), fresh = false } = opts;
+    waitsForFirstBar = false;
     state.error = null;
     placePlayhead(shownStart(ms, align));
     if (align !== 'none' && !state.playing) {
@@ -476,6 +500,7 @@ export function createDeck(id: DeckId): Deck {
     if (!loaded) return;
     const exactMs = Math.max(0, Math.min(1, target)) * loaded.durationMs;
     const ms = Math.round(exactMs);
+    waitsForFirstBar = false;
     placePlayhead(exactMs);
     if (!state.playing) {
       const generation = loadGeneration;
@@ -528,6 +553,7 @@ export function createDeck(id: DeckId): Deck {
   /** CUE pressed (CDJ): playing returns to the cue point and pauses; paused sets the cue point here and plays while held. */
   async function cueDown() {
     if (!loaded) return;
+    waitsForFirstBar = false;
     const step = cuePress(cueButton, cueTransport());
     cueButton = step.state;
     await runCueCommand(step.command);
@@ -544,6 +570,7 @@ export function createDeck(id: DeckId): Deck {
   /** CUE as a single key press (a key has no hold): playing returns to the cue point, paused sets it at the playhead. */
   async function cueTapPress() {
     if (!loaded) return;
+    waitsForFirstBar = false;
     const step = cueTap(cueButton, cueTransport());
     cueButton = step.state;
     await runCueCommand(step.command);
@@ -646,8 +673,9 @@ export function createDeck(id: DeckId): Deck {
   function clear() {
     loadGeneration += 1;
     loads += 1;
-    cueButton = initialCueButton();
+    cueButton = automaticCue();
     cueButtonTrackId = null;
+    waitsForFirstBar = false;
     engineBeats = [];
     multiplier = null;
     forgetReportedSync();
@@ -657,7 +685,7 @@ export function createDeck(id: DeckId): Deck {
   }
 
   async function load(input: unknown, opts: DeckLoadOptions = {}) {
-    const { play: startsPlaying = false, atMs = 0, keepMixer = false } = opts;
+    const { play: startsPlaying = false, keepMixer = false } = opts;
     const requested = input as { id?: number; raw?: { id?: number } } | null;
     const requestedId = requested?.raw?.id ?? requested?.id;
     if (requestedId != null && isUnplayable(fileStateOf(requestedId))) {
@@ -678,10 +706,9 @@ export function createDeck(id: DeckId): Deck {
       if (generation !== loadGeneration) return;
     }
 
-    const align = opts.align ?? startAlign();
     let analysis = peekAnalysisData(info.id) ?? null;
-    if (startsPlaying && align !== 'none' && !analysis) {
-      // An aligned start needs the grid. Until it is read the deck goes on showing and playing what it has.
+    if (startsPlaying && !analysis && (opts.atMs === undefined || (opts.align ?? startAlign()) !== 'none')) {
+      // The first bar and an aligned start need the grid. Until it is read the deck goes on with what it has.
       analysis = await analysisForLoad(info);
       if (generation !== loadGeneration) return;
     }
@@ -690,7 +717,11 @@ export function createDeck(id: DeckId): Deck {
     // Stopping this deck hands Master to one that plays; doing it first latches the tempo that one has now.
     else if (!startsPlaying && other()?.state.playing) setMaster(otherDeckId(id));
     const track = trackForDeck(id, info, analysis);
-    cueButton = initialCueButton();
+    const barMs = firstBar(track);
+    const atMs = opts.atMs ?? barMs ?? 0;
+    const align = opts.align ?? (opts.atMs === undefined && barMs !== null ? firstBarAlign() : startAlign());
+    waitsForFirstBar = opts.atMs === undefined && (barMs === null || (!!analysis && !gridIsSettled(analysis)));
+    cueButton = automaticCue(barMs ?? 0);
     cueButtonTrackId = null;
     multiplier = null;
     engineBeats = track.beats;

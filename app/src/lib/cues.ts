@@ -211,9 +211,9 @@ export function cueMarkers(cues: Cue[], durationMs: number): CueMarker[] {
   }));
 }
 
-/** Where the CUE button returns to on a freshly loaded track: the first memory cue, else the start. */
-export function initialCuePointMs(cues: Cue[]): number {
-  return memoryCues(cues)[0]?.timeMs ?? 0;
+/** Where the CUE button returns to on a freshly loaded track when the track has a cue for it: the first memory cue. */
+export function savedCuePointMs(cues: Cue[]): number | null {
+  return memoryCues(cues)[0]?.timeMs ?? null;
 }
 
 export function sameCues(a: Cue[], b: Cue[]): boolean {

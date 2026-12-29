@@ -32,6 +32,7 @@ import {
   playFromStart,
   queuePlayAfterLoad,
 } from './player.svelte.ts';
+import { setQuantize } from './quantize.svelte.ts';
 import { commitTrackBpm } from './track-edits.svelte.ts';
 
 const { a, b } = decks;
@@ -80,9 +81,9 @@ describe('loading a track', () => {
     await open(row(3));
     expect(commands().filter((command) => !command.startsWith('deckSetGrid'))).toEqual(['deckPlay a']);
     expect(engine.calls('deckPlay')[0]).toEqual([
-      'deckPlay', 'a', '/music/3.wav', 0, { durationMs: DURATION_MS, align: 'none', grid: [], fresh: true },
+      'deckPlay', 'a', '/music/3.wav', 0, { durationMs: DURATION_MS, align: 'none', grid: gridAt(100), fresh: true },
     ]);
-    expect(engine.calls('deckSetGrid')).toEqual([['deckSetGrid', 'a', gridAt(100)]]);
+    expect(engine.calls('deckSetGrid')).toEqual([]);
     expect(a.state.playing).toBe(true);
   });
 
@@ -113,23 +114,25 @@ describe('loading a track', () => {
     expect(loadTarget()).toBe('a');
   });
 
-  it('with both decks loaded lands on the other deck, on the beat of the Master', async () => {
+  it('with both decks loaded lands on the other deck, on the bar of the Master', async () => {
     await open(row(1));
     await load('b', 2);
     engine.clear();
     await open(row(3));
     expect(a.state.track?.id).toBe(1);
     expect(engine.calls('deckPlay')).toEqual([
-      ['deckPlay', 'b', '/music/3.wav', 0, { durationMs: DURATION_MS, align: 'beat', grid: gridAt(100), fresh: true }],
+      ['deckPlay', 'b', '/music/3.wav', 0, { durationMs: DURATION_MS, align: 'bar', grid: gridAt(100), fresh: true }],
     ]);
   });
 
-  it('starts off the beat with sync off', async () => {
+  it('starts off the beat with quantize and sync off', async () => {
     await open(row(1));
     b.setSync(false);
+    setQuantize(false);
     await load('b', 2, true);
-    expect(engine.calls('deckPlay').at(-1)![4].align).toBe('none');
     b.setSync(true);
+    setQuantize(true);
+    expect(engine.calls('deckPlay').at(-1)![4].align).toBe('none');
   });
 
   it('resets the filter, tempo and key shift of its deck only', async () => {

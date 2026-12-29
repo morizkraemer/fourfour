@@ -1,6 +1,8 @@
 export interface CueButtonState {
   cuePointMs: number;
   previewing: boolean;
+  /** The cue point was not set by the user, so it may still follow the grid. */
+  automatic?: true;
 }
 
 export interface CueTransport {

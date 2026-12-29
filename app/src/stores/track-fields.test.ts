@@ -26,7 +26,7 @@ function seed() {
     { id: 7, title: 'Old', artist: 'A', album: 'Al', genre: 'G', raw: { id: 7, title: 'Old', genre: 'G' } },
     { id: 8, title: 'Other', artist: 'B', album: '—', genre: '—', raw: { id: 8 } },
   ] as never;
-  player.track = { id: 7, title: 'Old', artist: 'A' } as never;
+  player.track = { id: 7, title: 'Old', artist: 'A', beats: [] } as never;
 }
 
 function row(index: number) {

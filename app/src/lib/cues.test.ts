@@ -9,7 +9,7 @@ import {
   cuesToPayload,
   firstFreeSlot,
   formatCueTime,
-  initialCuePointMs,
+  savedCuePointMs,
   sameCues,
   slotLetter,
   withCueColor,
@@ -216,9 +216,9 @@ describe('markers', () => {
 });
 
 describe('cue point', () => {
-  it('starts at the first memory cue, else the start', () => {
-    expect(initialCuePointMs([cue(1, 5000)])).toBe(0);
-    expect(initialCuePointMs([cue(1, 5000), cue(0, 2000), cue(0, 9000)])).toBe(2000);
+  it('saved with the track is the first memory cue', () => {
+    expect(savedCuePointMs([cue(1, 5000)])).toBeNull();
+    expect(savedCuePointMs([cue(1, 5000), cue(0, 2000), cue(0, 9000)])).toBe(2000);
   });
 });
 
