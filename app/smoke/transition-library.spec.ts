@@ -33,8 +33,13 @@ async function pickFromMenu(page: Page, n: number, label: string) {
   await page.locator('.ff-menu').getByText(label, { exact: true }).click();
 }
 
+/** From the menu, which opens the big player; back to the small one after it. */
 async function loadB(page: Page, n: number) {
   await pickFromMenu(page, n, 'Load to deck B');
+  await expect(page.locator('.ff-tp')).toBeVisible();
+  await expect(deckOf(page, 'b')).toContainText(track(n));
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.ff-tp')).toHaveCount(0);
   await expect(mark(page, n)).toHaveText('B');
 }
 
@@ -92,6 +97,12 @@ test('the row menu always loads either deck', async ({ smoke: { page } }) => {
   await title(page, 5).click();
   await title(page, 6).click({ modifiers: ['Shift'] });
   expect(await loadEntries(6)).toBeNull();
+});
+
+test('"Load to deck A" leaves the small player as it is', async ({ smoke: { page } }) => {
+  await pickFromMenu(page, 2, 'Load to deck A');
+  await expect(mark(page, 2)).toHaveText('A');
+  await expect(page.locator('.ff-tp')).toHaveCount(0);
 });
 
 test('a drop on a deck of the big player loads that deck', async ({ smoke: { page } }) => {

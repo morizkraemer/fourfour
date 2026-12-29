@@ -46,7 +46,8 @@ import { dropPlaylistOnStick, dropPlaylistsOnStick } from '../stores/organize-dr
 import { closeDetailPane, openDetailPane, setOpenInspectorOnSelect, ui } from '../stores/ui.svelte.ts';
 import { favouriteTrackIds } from '../lib/newPlaylist.ts';
 import { outermostIds, playlistIdsInSelection } from '../lib/playlistSelection.ts';
-import { decks, loadToDeck } from '../stores/decks.svelte.ts';
+import { loadToDeck } from '../stores/decks.svelte.ts';
+import { player } from '../stores/player.svelte.ts';
 import { fileStateOf } from '../stores/file-status.svelte.ts';
 import { isUnplayable } from '../lib/fileHealth.ts';
 
@@ -445,7 +446,14 @@ function loadToDeckItems(trackIds: number[]): MenuItem[] {
   if (!track || isUnplayable(fileStateOf(track.id))) return [];
   return [
     { label: 'Load to deck A', onClick: () => void loadToDeck('a', track) },
-    { label: 'Load to deck B', onClick: () => void loadToDeck('b', track) },
+    {
+      label: 'Load to deck B',
+      onClick: () => {
+        // The small player shows one deck: a track put on B is for mixing, so both come into view.
+        player.expanded = true;
+        void loadToDeck('b', track);
+      },
+    },
   ];
 }
 
