@@ -212,7 +212,7 @@ test('a double-click with both decks loaded plays on the deck that is not Master
   await loadByDoubleClick(page, track(1));
   await loadB(page, 2);
   await title(page, 5).dblclick();
-  await expect.poll(() => playsOnB(smoke)).toEqual([expect.objectContaining({ path: pathOf(5), align: 'beat', fresh: true })]);
+  await expect.poll(() => playsOnB(smoke)).toEqual([expect.objectContaining({ path: pathOf(5), align: 'bar', fresh: true })]);
   await expect.poll(() => marks(page)).toEqual([`A ${track(1)}`, `B ${track(5)} target`]);
 
   await title(page, 5).dblclick();
