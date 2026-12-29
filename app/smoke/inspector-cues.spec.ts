@@ -59,21 +59,21 @@ for (const size of [
   });
 }
 
-test('Shift+1 to Shift+8 set an empty hot cue and fire a set one, like the pads', async ({ smoke }) => {
+test('in the big player 1 to 8 set an empty hot cue of the Master deck and fire a set one, like the pads', async ({ smoke }) => {
   const { page } = smoke;
   await loadAndExpand(page);
   await pause(page);
   const saves = async () => (await smoke.invokes('set_cues')).length;
   const before = await saves();
 
-  await page.keyboard.press('Shift+2');
+  await page.keyboard.press('2');
   await expect.poll(saves).toBeGreaterThan(before);
   const saved = (await smoke.invokes('set_cues')).at(-1)!.cues as { hot_cue_number: number }[];
   expect(saved.map((c) => c.hot_cue_number)).toContain(2);
   await expect(page.locator('[data-drop-deck="a"] [data-pad="B"]')).toBeVisible();
 
   await expect(playButton(page)).toHaveAttribute('aria-label', 'Play deck A');
-  await page.keyboard.press('Shift+1');
+  await page.keyboard.press('1');
   await expect(playButton(page)).toHaveAttribute('aria-label', 'Pause deck A');
   expect(await saves()).toBe(before + 1);
 });

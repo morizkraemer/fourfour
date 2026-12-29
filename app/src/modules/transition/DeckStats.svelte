@@ -1,10 +1,12 @@
 <!--
   DeckStats.svelte - The numbers of one deck, each with the toggle that governs it beside it:
-  time and MASTER, BPM and SYNC, key and MT. The low empty deck B has no room for the key row.
+  time and MASTER, BPM and SYNC, key and MT. MT is the small one of the three: only its word, red while it is on.
+  The low empty deck B has no room for the key row.
 -->
 <script lang="ts">
   import { ToggleBox } from '$ds';
   import PlayerTempo from '../PlayerTempo.svelte';
+  import TextToggle from '../TextToggle.svelte';
   import { decks, mixer, setMaster, type Deck } from '../../stores/decks.svelte.ts';
   import { formatClock } from '../../lib/waveSeek.ts';
 
@@ -61,12 +63,15 @@
   {#if !low}
     <div class="ff-dstats__row">
       <PlayerTempo {deck} field="key" />
-      <ToggleBox
-        label="MT"
-        on={!!track && deck.state.tempo.keyLock}
-        disabled={!track}
-        title="Master Tempo: keep the key when the tempo changes"
-        onToggle={() => deck.setKeyLock(!deck.state.tempo.keyLock)} />
+      <span class="ff-dstats__mt">
+        <TextToggle
+          label="MT"
+          tone="red"
+          on={!!track && deck.state.tempo.keyLock}
+          disabled={!track}
+          title="Master Tempo: keep the key when the tempo changes"
+          onToggle={() => deck.setKeyLock(!deck.state.tempo.keyLock)} />
+      </span>
     </div>
   {/if}
 </div>
@@ -114,6 +119,13 @@
   .ff-dstats__total {
     color: var(--ff-muted);
     font-size: var(--ff-type-num);
+  }
+  /* As wide as MASTER and SYNC above it, so the key field ends where the BPM field does. */
+  .ff-dstats__mt {
+    flex: none;
+    display: inline-flex;
+    justify-content: center;
+    width: 52px;
   }
   .ff-dstats__sync {
     display: inline-flex;

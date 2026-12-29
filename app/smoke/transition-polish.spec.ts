@@ -1,0 +1,514 @@
+import type { Page } from '@playwright/test';
+import { deckField, deckOf, expect, loadByDoubleClick, rowByTitle, test, type Smoke } from './app.ts';
+
+/** The big player's controls after the first round on the real app: fields, toggles, hot cue "+", zoom, keys. */
+type Id = 'a' | 'b';
+
+const track = (n: number) => `Smoke Track ${String(n).padStart(2, '0')}`;
+const RED = 'rgb(248, 113, 113)';
+const SIDE = [91, 134, 202];
+
+const pads = (page: Page, id: Id) => deckOf(page, id).locator('[data-pad]');
+const padLetters = (page: Page, id: Id) => pads(page, id).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.pad));
+const addCue = (page: Page, id: Id) => deckOf(page, id).getByRole('button', { name: 'Add hot cue', exact: true });
+const hotswap = (page: Page, id: Id) => deckOf(page, id).getByRole('button', { name: /^Hotswap/ });
+const play = (page: Page, id: Id) => deckOf(page, id).locator('.ff-dside__play');
+const name = (page: Page, id: Id) => deckOf(page, id).locator('.ff-dtitle__name');
+const box = async (page: Page, id: Id, selector: string) => (await deckOf(page, id).locator(selector).boundingBox())!;
+const wavesLeft = async (page: Page, id: Id) => (await box(page, id, '.ff-dwaves')).x;
+const valueOf = (page: Page, id: Id, field: 'BPM' | 'Key') => deckField(page, id, field).getAttribute('aria-valuetext');
+const colourOf = (button: ReturnType<Page['locator']>) => button.evaluate((el) => getComputedStyle(el).color);
+
+const storeCues = (page: Page, trackId: number, count: number) =>
+  page.evaluate(
+    ([trackId, count]) =>
+      (window as any).__TAURI_INTERNALS__.invoke('set_cues', {
+        trackId,
+        cues: Array.from({ length: count }, (_, i) => ({ hot_cue_number: i + 1, time_ms: 1000 + i * 21_000, name: '' })),
+      }),
+    [trackId, count],
+  );
+
+/** Track 3 on deck A and track 5 on deck B with so many hot cues, both playing; A is Master, hotswap is off again. */
+async function openWith(page: Page, onA = 0, onB = 0) {
+  await storeCues(page, 3, onA);
+  await storeCues(page, 5, onB);
+  await loadByDoubleClick(page, track(3));
+  await page.keyboard.press('Tab');
+  await hotswap(page, 'b').click();
+  await rowByTitle(page, track(5)).dblclick();
+  await expect(name(page, 'b')).toHaveText(track(5));
+  await hotswap(page, 'b').click();
+  await expect(pads(page, 'a')).toHaveCount(onA);
+  await expect(pads(page, 'b')).toHaveCount(onB);
+  await page.mouse.move(700, 300);
+}
+
+/** Both decks paused, deck A in the middle of its track, so the box of its zoom on the overview is whole and stands still. */
+async function holdStill(page: Page) {
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Shift+Space');
+  await expect(play(page, 'a')).toHaveAttribute('aria-label', 'Play deck A');
+  await expect(play(page, 'b')).toHaveAttribute('aria-label', 'Play deck B');
+  const overview = await box(page, 'a', '[data-wave="overview"]');
+  await page.mouse.click(overview.x + overview.width * 0.4, overview.y + overview.height / 2);
+  await page.mouse.move(700, 300);
+  await page.waitForTimeout(300);
+}
+
+const TRANSPORT = ['deck_play', 'deck_pause', 'deck_stop', 'deck_set_position'];
+const transportCalls = async (smoke: Smoke) => (await Promise.all(TRANSPORT.map(async (cmd) => (await smoke.invokes(cmd)).length))).join();
+
+test('MT and Q are plain words: grey when off, MT red and Q blue when on, in the big player and the small strip', async ({ smoke: { page } }) => {
+  await loadByDoubleClick(page, track(3));
+  const check = async (root: ReturnType<Page['locator']>) => {
+    const mt = root.getByRole('button', { name: 'MT', exact: true }).first();
+    const q = root.getByRole('button', { name: 'Q', exact: true }).first();
+    for (const button of [mt, q]) {
+      const look = await button.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { border: style.borderTopWidth, background: style.backgroundColor };
+      });
+      expect(look).toEqual({ border: '0px', background: 'rgba(0, 0, 0, 0)' });
+      if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+    }
+    await page.mouse.move(700, 300);
+    expect(await colourOf(mt)).toBe(RED);
+    const blue = await colourOf(q);
+    expect(blue).not.toBe(RED);
+    await mt.click();
+    await page.mouse.move(700, 300);
+    await expect(mt).toHaveAttribute('aria-pressed', 'false');
+    const grey = await colourOf(mt);
+    expect([RED, blue]).not.toContain(grey);
+    await mt.click();
+  };
+  await check(page.locator('.ff-player-compact'));
+  await page.keyboard.press('Tab');
+  await check(deckOf(page, 'a'));
+  const mt = await box(page, 'a', 'button:text-is("MT")');
+  const master = (await deckOf(page, 'a').getByRole('button', { name: 'MASTER', exact: true }).boundingBox())!;
+  expect(mt.width * mt.height, 'MT is the small one').toBeLessThan((master.width * master.height) / 2);
+});
+
+test('BPM and key have no - and +: a drag changes them, Shift makes it finer, a click types the BPM', async ({ smoke: { page } }) => {
+  // A locked pointer reports no usable movement to a scripted mouse, so the drags run without the lock.
+  await page.addInitScript(() => ((Element.prototype as any).requestPointerLock = undefined));
+  await page.reload();
+  await page.locator('[data-track-row]').first().waitFor();
+  await openWith(page);
+  for (const label of ['Lower BPM', 'Raise BPM', 'Lower Key', 'Raise Key']) await expect(page.locator('.ff-tp').getByRole('button', { name: label })).toHaveCount(0);
+  const bpm = deckField(page, 'a', 'BPM');
+  expect(await bpm.evaluate((el) => getComputedStyle(el).cursor)).toBe('ns-resize');
+  await expect(bpm.locator('.ff-tfield__grip')).toBeVisible();
+  await expect(bpm).toHaveAttribute('title', /Drag up or down to change, with Shift in finer steps, click to type/);
+
+  const drag = async (field: ReturnType<Page['locator']>, upPx: number, shift = false) => {
+    const at = (await field.boundingBox())!;
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    await page.mouse.move(x, y);
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.down();
+    for (let moved = 0; moved < Math.abs(upPx); moved += 3) await page.mouse.move(x, y - Math.sign(upPx) * (moved + 3));
+    await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+    await page.mouse.move(700, 300);
+  };
+  const start = Number(await valueOf(page, 'a', 'BPM'));
+  await drag(bpm, 30);
+  const coarse = Number(await valueOf(page, 'a', 'BPM')) - start;
+  expect(coarse).toBeGreaterThan(1);
+  await expect(bpm.locator('input')).toHaveCount(0);
+  const before = Number(await valueOf(page, 'a', 'BPM'));
+  await drag(bpm, 30, true);
+  const fine = Number(await valueOf(page, 'a', 'BPM')) - before;
+  expect(fine).toBeGreaterThan(0);
+  expect(fine).toBeLessThan(coarse / 5);
+  await drag(bpm, -30);
+  expect(Number(await valueOf(page, 'a', 'BPM'))).toBeLessThan(before + fine);
+
+  await bpm.click();
+  await bpm.locator('input').fill('128');
+  await page.keyboard.press('Enter');
+  await expect(bpm).toHaveAttribute('aria-valuetext', '128.00');
+  await bpm.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(bpm).toHaveAttribute('aria-valuetext', '129.00');
+  await bpm.dblclick();
+  await expect(bpm).toHaveAttribute('aria-valuetext', start.toFixed(2));
+
+  const key = deckField(page, 'a', 'Key');
+  const own = await valueOf(page, 'a', 'Key');
+  await drag(key, 20);
+  expect(await valueOf(page, 'a', 'Key')).not.toBe(own);
+  await key.dblclick();
+  await expect(key).toHaveAttribute('aria-valuetext', own!);
+
+  await page.getByRole('button', { name: 'Small player' }).click();
+  await expect(page.locator('.ff-player-compact').getByRole('button', { name: 'Lower BPM' })).toBeVisible();
+});
+
+test('a click on the key opens the picker of the played key, coloured like keys elsewhere; a right-click still edits the stored key', async ({ smoke: { page } }) => {
+  await openWith(page);
+  const key = deckField(page, 'a', 'Key');
+  const own = (await valueOf(page, 'a', 'Key'))!;
+  await key.click();
+  const picker = page.getByRole('dialog', { name: 'Played key' });
+  await expect(picker).toBeVisible();
+  const options = picker.getByRole('radio');
+  await expect(options).toHaveCount(12);
+  await expect(picker.getByRole('radio', { checked: true })).toHaveAttribute('data-key', own);
+  await expect(picker.getByRole('radio', { checked: true })).toBeFocused();
+  await expect(picker.getByRole('button', { name: 'Reset' })).toBeDisabled();
+  const colours = await options.evaluateAll((all) => all.map((el) => getComputedStyle(el.querySelector('b')!).color));
+  expect(new Set(colours).size).toBeGreaterThan(8);
+  expect(colours[await options.evaluateAll((all) => all.findIndex((el) => el.getAttribute('aria-checked') === 'true'))]).toBe(await key.locator('.ff-tfield__text').evaluate((el) => getComputedStyle(el).color));
+
+  const up2 = options.nth(4);
+  const picked = (await up2.getAttribute('data-key'))!;
+  await expect(up2).toHaveAttribute('aria-label', new RegExp(`^${picked}, \\+2 st$`));
+  await up2.click();
+  await expect(picker).toHaveCount(0);
+  await expect(key).toHaveAttribute('aria-valuetext', picked);
+
+  await key.click();
+  await expect(picker.getByRole('radio', { checked: true })).toHaveAttribute('data-key', picked);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(picker).toHaveCount(0);
+  expect(await valueOf(page, 'a', 'Key')).not.toBe(picked);
+  await key.click();
+  await picker.getByRole('button', { name: 'Reset' }).click();
+  await expect(key).toHaveAttribute('aria-valuetext', own);
+  await key.click();
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(page.locator('.ff-tp')).toBeVisible();
+
+  await key.click({ button: 'right' });
+  await expect(page.getByRole('dialog', { name: 'Track key' })).toBeVisible();
+  await expect(picker).toHaveCount(0);
+});
+
+test('grid tools: "Set 1 at playhead" is the first and brightest, nudge and beat are named pairs of arrows beside it', async ({ smoke: { page } }) => {
+  await openWith(page);
+  await deckOf(page, 'a').getByRole('button', { name: 'Grid', exact: true }).click();
+  const tools = deckOf(page, 'a').locator('[data-grid-tools]');
+  const set = tools.getByRole('button', { name: 'Set downbeat to playhead' });
+  await expect(set).toHaveText('Set 1at playhead');
+  await expect(set.locator('.ff-dgrid__more')).toBeVisible();
+  await expect(set).toHaveAttribute('title', /Put the grid's 1 at the playhead/);
+  expect(await tools.evaluate((el) => el.firstElementChild?.getAttribute('aria-label'))).toBe('Set downbeat to playhead');
+  const bright = (el: ReturnType<Page['locator']>) => el.evaluate((node) => Number(getComputedStyle(node).color.match(/\d+/)![0]));
+  const nudge = tools.getByRole('group', { name: 'Nudge the grid' });
+  const beat = tools.getByRole('group', { name: 'Move the 1 by a beat' });
+  expect(await bright(set)).toBeGreaterThan(await bright(nudge.getByRole('button').first()));
+  await expect(nudge).toHaveText(/Nudge/);
+  await expect(beat).toHaveText(/Beat/);
+  await expect(nudge.getByRole('button')).toHaveCount(2);
+  await expect(beat.getByRole('button')).toHaveCount(2);
+  const order = await Promise.all([set, nudge, beat].map(async (el) => (await el.boundingBox())!.x));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  for (const label of ['Nudge grid earlier', 'Nudge grid later', 'Shift grid one beat earlier', 'Shift grid one beat later', 'Halve track BPM', 'Double track BPM', 'Tap', 'Reset', 'Done'])
+    await expect(tools.getByRole('button', { name: label, exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await expect(set.locator('.ff-dgrid__more')).toBeHidden();
+  const line = await box(page, 'a', '.ff-dwaves__line');
+  const done = (await tools.getByRole('button', { name: 'Done', exact: true }).boundingBox())!;
+  expect(done.x + done.width).toBeLessThanOrEqual(line.x + line.width);
+  await expect(name(page, 'a')).toBeVisible();
+});
+
+test('big player keys: plain for the Master deck, Shift for the other one; the tooltips say so', async ({ smoke: { page } }) => {
+  await openWith(page);
+  await expect(play(page, 'a')).toHaveAttribute('aria-label', 'Pause deck A');
+  await expect(play(page, 'b')).toHaveAttribute('aria-label', 'Pause deck B');
+  await page.keyboard.press('Shift+Space');
+  await expect(play(page, 'b')).toHaveAttribute('aria-label', 'Play deck B');
+  await expect(play(page, 'a')).toHaveAttribute('aria-label', 'Pause deck A');
+  await page.keyboard.press('Shift+Space');
+  await expect(play(page, 'b')).toHaveAttribute('aria-label', 'Pause deck B');
+  await page.keyboard.press('Space');
+  await expect(play(page, 'a')).toHaveAttribute('aria-label', 'Play deck A');
+  await expect(play(page, 'b')).toHaveAttribute('aria-label', 'Pause deck B');
+
+  await page.keyboard.press('1');
+  await page.keyboard.press('3');
+  await page.keyboard.press('Shift+2');
+  expect(await padLetters(page, 'a')).toEqual(['A', 'C']);
+  expect(await padLetters(page, 'b')).toEqual(['B']);
+  await page.keyboard.press('n');
+  await page.keyboard.press('Shift+N');
+  expect(await padLetters(page, 'a')).toEqual(['A', 'B', 'C']);
+  expect(await padLetters(page, 'b')).toEqual(['A', 'B']);
+  await page.keyboard.press('Alt+3');
+  await page.keyboard.press('Alt+Shift+1');
+  expect(await padLetters(page, 'a')).toEqual(['A', 'B']);
+  expect(await padLetters(page, 'b')).toEqual(['B']);
+  await page.keyboard.press('Shift+M');
+  await expect(deckOf(page, 'b').locator('[data-memory-count="1"]')).toBeVisible();
+  await expect(deckOf(page, 'a').locator('[data-memory-count="0"]')).toBeVisible();
+  await page.keyboard.press('m');
+  await expect(deckOf(page, 'a').locator('[data-memory-count="1"]')).toBeVisible();
+
+  const titles = async () => ({
+    playA: await play(page, 'a').getAttribute('title'),
+    playB: await play(page, 'b').getAttribute('title'),
+    padA: await pads(page, 'a').first().getAttribute('title'),
+    padB: await pads(page, 'b').first().getAttribute('title'),
+    addA: await addCue(page, 'a').getAttribute('title'),
+    addB: await addCue(page, 'b').getAttribute('title'),
+    cueB: await deckOf(page, 'b').locator('.ff-dside__cue').getAttribute('title'),
+  });
+  expect(await titles()).toEqual({
+    playA: 'Play deck A (S, Space)',
+    playB: 'Pause deck B (L, Shift+Space)',
+    padA: expect.stringMatching(/^A \d:\d\d: jump and play, .* \(1\)$/),
+    padB: expect.stringMatching(/^B \d:\d\d: jump and play, .* \(Shift\+2\)$/),
+    addA: 'Hot cue C: set it at the playhead (N)',
+    addB: 'Hot cue A: set it at the playhead (Shift+N)',
+    cueB: 'Cue deck B, hold to preview (K, Shift+C)',
+  });
+  await deckOf(page, 'b').getByRole('button', { name: 'MASTER', exact: true }).click();
+  await expect(play(page, 'b')).toHaveAttribute('title', 'Pause deck B (L, Space)');
+  await expect(play(page, 'a')).toHaveAttribute('title', 'Play deck A (S, Shift+Space)');
+  await page.keyboard.press('Shift+4');
+  expect(await padLetters(page, 'a')).toEqual(['A', 'B', 'D']);
+});
+
+test('beside the small strip the digits stay favourites and Shift+digit the hot cue; Preferences names the player of a key', async ({ smoke }) => {
+  const { page } = smoke;
+  await storeCues(page, 3, 0);
+  await loadByDoubleClick(page, track(3));
+  await page.keyboard.press('1');
+  await page.keyboard.press('Shift+Space');
+  await page.keyboard.press('Shift+2');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.ff-tp')).toBeVisible();
+  expect(await padLetters(page, 'a')).toEqual(['B']);
+  await expect(play(page, 'a')).toHaveAttribute('aria-label', /deck A/);
+  await page.keyboard.press('Tab');
+
+  await page.keyboard.press('Control+,');
+  const sheet = page.getByRole('dialog', { name: 'Preferences' });
+  await sheet.getByText('Keyboard', { exact: true }).first().click();
+  const row = (id: string) => sheet.locator(`[data-shortcut-id="${id}"]`);
+  await expect(row('favorites.toggle1').locator('.ff-shortcuts__scope')).toHaveText('Small player');
+  await expect(row('cues.hot1').locator('.ff-shortcuts__scope')).toHaveText('Small player');
+  await expect(row('deck.master.hot1')).toContainText('Master deck: hot cue A');
+  await expect(row('deck.master.hot1').getByRole('button').last()).toHaveText('1');
+  await expect(row('deck.other.play').getByRole('button').last()).toHaveText('Shift+Space');
+  await expect(row('cues.hot.add').getByRole('button').last()).toHaveText('N');
+
+  const rebind = async (id: string, keys: string) => {
+    await row(id).getByRole('button').last().click();
+    await page.keyboard.press(keys);
+  };
+  await rebind('deck.master.hot2', 'Shift+2');
+  await expect(row('deck.master.hot2').getByRole('alert')).toContainText('Other deck: hot cue B');
+  await row('deck.master.hot2').getByRole('button', { name: 'Cancel' }).click();
+  await rebind('favorites.toggle2', 'Shift+3');
+  await expect(row('favorites.toggle2').getByRole('alert')).toContainText('Hot cue C: set at playhead or jump');
+  await row('favorites.toggle2').getByRole('button', { name: 'Cancel' }).click();
+  await rebind('deck.master.hot2', 'Shift+F');
+  await expect(row('deck.master.hot2').getByRole('alert')).toHaveCount(0);
+  await expect(row('deck.master.hot2').getByRole('button').last()).toHaveText('Shift+F');
+});
+
+test('"+" for a hot cue stands with the hot cues: slim and alone without any, then the next cell, gone at eight', async ({ smoke: { page } }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openWith(page);
+  await expect(deckOf(page, 'a').locator('[data-cue-tools]').getByRole('button', { name: 'Add hot cue' })).toHaveCount(0);
+  expect(await wavesLeft(page, 'a')).toBe(SIDE[0]);
+  expect(await wavesLeft(page, 'b')).toBe(SIDE[0]);
+  for (const id of ['a', 'b'] as const) {
+    const add = (await addCue(page, id).boundingBox())!;
+    const cue = await box(page, id, '.ff-dside__cue');
+    expect({ width: add.width, height: add.height, top: add.y - cue.y }).toEqual({ width: 20, height: 21, top: 0 });
+    expect(add.x).toBe(cue.x + cue.width + 8);
+  }
+  for (let count = 1; count <= 8; count++) {
+    const where = (await addCue(page, 'a').boundingBox())!;
+    await addCue(page, 'a').click();
+    await expect(pads(page, 'a')).toHaveCount(count);
+    const newest = (await pads(page, 'a').last().boundingBox())!;
+    expect({ x: newest.x, y: newest.y }, `hot cue ${count} lands where "+" was`).toEqual({ x: where.x, y: where.y });
+    if (count === 8) break;
+    const add = (await addCue(page, 'a').boundingBox())!;
+    expect({ width: add.width, height: add.height }).toEqual({ width: 63, height: 21 });
+    const column = count >= 4 ? 1 : 0;
+    expect(add.x).toBe(newest.x + (count === 4 ? 68 : 0));
+    expect(add.y - (await box(page, 'a', '.ff-dside__cue')).y).toBe(((count - column * 4) % 4) * 26);
+    expect(await wavesLeft(page, 'a')).toBe(SIDE[count >= 4 ? 2 : 1]);
+    // Deck B has no hot cue: its "+" fills the room deck A made, so nothing looks left over.
+    const other = (await addCue(page, 'b').boundingBox())!;
+    expect(other.width).toBe(count >= 4 ? 131 : 63);
+    await expect(deckOf(page, 'b').getByText('No hotcues')).toHaveCount(0);
+  }
+  await expect(addCue(page, 'a')).toHaveCount(0);
+  expect(await wavesLeft(page, 'b')).toBe(SIDE[2]);
+});
+
+test('deleting hot cues gives the room back at once, also while hotswap is on; only a change of track keeps it', async ({ smoke: { page } }) => {
+  await storeCues(page, 6, 0);
+  await openWith(page, 5, 0);
+  await hotswap(page, 'b').click();
+  expect(await wavesLeft(page, 'a')).toBe(SIDE[2]);
+  await rowByTitle(page, track(6)).locator('.ff-trow__cell--title').click();
+  await expect(name(page, 'b')).toHaveText(track(6));
+  await page.waitForTimeout(400);
+  expect(await wavesLeft(page, 'a')).toBe(SIDE[2]);
+
+  for (const [left, columns] of [[4, 2], [3, 1], [2, 1], [1, 1], [0, 0]] as const) {
+    await pads(page, 'a').last().click({ modifiers: ['Alt'] });
+    await expect(pads(page, 'a')).toHaveCount(left);
+    await expect.poll(() => wavesLeft(page, 'a')).toBe(SIDE[columns]);
+    expect(await wavesLeft(page, 'b')).toBe(SIDE[columns]);
+    const [a, b] = [await box(page, 'a', '[data-wave="zoom"]'), await box(page, 'b', '[data-wave="zoom"]')];
+    expect({ x: b.x, width: b.width }).toEqual({ x: a.x, width: a.width });
+  }
+  await expect(hotswap(page, 'b')).toHaveAttribute('aria-pressed', 'true');
+});
+
+const viewportWidth = (page: Page, id: Id) =>
+  deckOf(page, id)
+    .locator('[data-wave="overview"] .waveform-display__viewport')
+    .evaluate((el) => el.getBoundingClientRect().width);
+
+test('zoom is per deck: the wheel zooms the lane under the pointer, the zoom command the Master deck', async ({ smoke: { page } }) => {
+  await openWith(page);
+  await holdStill(page);
+  const before = { a: await viewportWidth(page, 'a'), b: await viewportWidth(page, 'b') };
+  const lane = await box(page, 'b', '[data-wave="zoom"]');
+  await page.mouse.move(lane.x + lane.width / 2, lane.y + lane.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => viewportWidth(page, 'b')).toBeGreaterThan(before.b);
+  expect(await viewportWidth(page, 'a')).toBe(before.a);
+
+  const wide = await viewportWidth(page, 'b');
+  const command = async (text: string) => {
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  await command('Zoom waveform out');
+  await expect.poll(() => viewportWidth(page, 'a')).toBeGreaterThan(before.a);
+  expect(await viewportWidth(page, 'b')).toBe(wide);
+  await deckOf(page, 'b').getByRole('button', { name: 'MASTER', exact: true }).click();
+  await command('Zoom waveform out');
+  await expect.poll(() => viewportWidth(page, 'b')).toBeGreaterThan(wide);
+});
+
+test('zoom buttons at the left edge of each lane: quiet, clear of playhead and flags, no seek, off at the limits', async ({ smoke }) => {
+  const { page } = smoke;
+  await openWith(page, 3, 3);
+  for (const id of ['a', 'b'] as const) {
+    const lane = await box(page, id, '[data-wave="zoom"]');
+    const zooms = await box(page, id, '.ff-dwaves__zooms');
+    expect(zooms.x - lane.x).toBe(4);
+    expect(zooms.width).toBeLessThanOrEqual(16);
+    expect(zooms.x + zooms.width, 'far from the playhead in the centre').toBeLessThan(lane.x + lane.width / 4);
+    expect(zooms.y - lane.y, 'clear of the flags at the top').toBeGreaterThanOrEqual(14);
+    expect(lane.y + lane.height - zooms.y - zooms.height, 'and of the times at the bottom').toBeGreaterThanOrEqual(14);
+    expect(Number(await deckOf(page, id).locator('.ff-dwaves__zooms').evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
+  }
+  await holdStill(page);
+  const calls = await transportCalls(smoke);
+  const before = { a: await viewportWidth(page, 'a'), b: await viewportWidth(page, 'b') };
+  const out = deckOf(page, 'a').getByRole('button', { name: 'Zoom out' });
+  await out.click();
+  await expect.poll(() => viewportWidth(page, 'a')).toBeGreaterThan(before.a);
+  expect(await viewportWidth(page, 'b')).toBe(before.b);
+  await expect.poll(() => deckOf(page, 'a').locator('.ff-dwaves__zooms').evaluate((el) => Number(getComputedStyle(el).opacity)), 'clear under the pointer').toBe(1);
+  const zoomIn = deckOf(page, 'a').getByRole('button', { name: 'Zoom in' });
+  await zoomIn.click();
+  await expect.poll(async () => Math.abs((await viewportWidth(page, 'a')) - before.a)).toBeLessThan(0.5);
+  const at = (await zoomIn.boundingBox())!;
+  await page.mouse.move(at.x + 8, at.y + 7);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 80, at.y + 7, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await transportCalls(smoke), 'neither a seek nor a drag of the wave').toBe(calls);
+
+  for (let i = 0; i < 40 && (await out.isEnabled()); i++) await out.click();
+  await expect(out).toBeDisabled();
+  await expect(zoomIn).toBeEnabled();
+  for (let i = 0; i < 60 && (await zoomIn.isEnabled()); i++) await zoomIn.click();
+  await expect(zoomIn).toBeDisabled();
+  await expect(out).toBeEnabled();
+  await expect(deckOf(page, 'b').getByRole('button', { name: 'Zoom in' })).toBeEnabled();
+});
+
+test('the empty deck B has no zoom buttons and no "+"', async ({ smoke: { page } }) => {
+  await loadByDoubleClick(page, track(3));
+  await page.keyboard.press('Tab');
+  await expect(deckOf(page, 'a').locator('.ff-dwaves__zooms')).toBeVisible();
+  await expect(deckOf(page, 'b').locator('.ff-dwaves__zooms')).toHaveCount(0);
+  await expect(addCue(page, 'b')).toHaveCount(0);
+  await expect(addCue(page, 'a')).toBeVisible();
+});
+
+test('play is filled while its deck plays', async ({ smoke: { page } }) => {
+  await openWith(page);
+  const fill = (id: Id) => play(page, id).evaluate((el) => Number(getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.[3] ?? 1));
+  await expect(play(page, 'a')).toHaveAttribute('aria-label', 'Pause deck A');
+  await page.keyboard.press('Shift+Space');
+  await expect(play(page, 'b')).toHaveAttribute('aria-label', 'Play deck B');
+  await page.waitForTimeout(250);
+  expect(await fill('a')).toBeGreaterThan(0.2);
+  expect(await play(page, 'b').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+});
+
+test('small strip: the deck letter is a button that shows the other deck by making it Master, without touching the transport', async ({ smoke }) => {
+  const { page } = smoke;
+  await openWith(page);
+  const played = async () => [await valueOf(page, 'a', 'BPM'), await valueOf(page, 'b', 'BPM')];
+  const bpm = await played();
+  await page.getByRole('button', { name: 'Small player' }).click();
+  const strip = page.locator('.ff-player-compact');
+  const letter = strip.locator('.ff-player-compact__deck');
+  await expect(letter).toHaveText('A');
+  await expect(letter).toHaveAttribute('title', 'Deck A. Click to show deck B (it becomes the Master deck)');
+  await expect(strip.locator('.ff-player-compact__meta-title')).toHaveText(track(3));
+  await page.waitForTimeout(300);
+  const calls = await transportCalls(smoke);
+  await letter.click();
+  await expect(letter).toHaveText('B');
+  await expect(strip.locator('.ff-player-compact__meta-title')).toHaveText(track(5));
+  await letter.focus();
+  await page.keyboard.press('Enter');
+  await expect(letter).toHaveText('A');
+  await expect(strip.locator('.ff-player-compact__meta-title')).toHaveText(track(3));
+  await page.waitForTimeout(300);
+  expect(await transportCalls(smoke), 'nothing is started, stopped or sought').toBe(calls);
+  await page.keyboard.press('Tab');
+  expect(await played(), 'both decks play at the tempo they had').toEqual(bpm);
+});
+
+test('the title line starts with the letter and the title; hotswap stands with the tools at its end, also on the empty deck B', async ({ smoke: { page } }) => {
+  await loadByDoubleClick(page, track(3));
+  await page.keyboard.press('Tab');
+  for (const id of ['a', 'b'] as const) {
+    const line = await box(page, id, '.ff-dwaves__line');
+    const letter = await box(page, id, '.ff-dtitle__letter');
+    const title = await box(page, id, '.ff-dtitle__name');
+    const swap = (await hotswap(page, id).boundingBox())!;
+    expect(letter.x - line.x).toBeLessThanOrEqual(12);
+    expect(title.x - (letter.x + letter.width)).toBeLessThanOrEqual(16);
+    expect(swap.x).toBeGreaterThan(title.x + title.width);
+    expect(swap.x, 'in the right half of the line').toBeGreaterThan(line.x + line.width / 2);
+  }
+  const tools = await box(page, 'a', '[data-cue-tools]');
+  const swapA = (await hotswap(page, 'a').boundingBox())!;
+  expect(tools.x - (swapA.x + swapA.width)).toBeLessThanOrEqual(8);
+  const lineB = await box(page, 'b', '.ff-dwaves__line');
+  const swapB = (await hotswap(page, 'b').boundingBox())!;
+  expect(lineB.x + lineB.width - (swapB.x + swapB.width)).toBeLessThanOrEqual(12);
+  await hotswap(page, 'b').click();
+  await expect(hotswap(page, 'b')).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(700, 300);
+  await expect.poll(() => hotswap(page, 'b').evaluate((el) => getComputedStyle(el).backgroundColor), 'white while on').toBe('rgb(237, 237, 237)');
+});

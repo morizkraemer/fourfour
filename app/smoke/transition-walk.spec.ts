@@ -128,7 +128,7 @@ test('the hot cue keys, and M work on the Master deck', async ({ smoke }) => {
   await openWithBothPaused(page);
   await deckOf(page, 'b').getByRole('button', { name: 'MASTER', exact: true }).click();
   const [onA, onB] = [await pads(page, 'a').count(), await pads(page, 'b').count()];
-  await page.keyboard.press('Shift+C');
+  await page.keyboard.press('n');
   await expect(pads(page, 'b')).toHaveCount(onB + 1);
   await deckOf(page, 'b').locator('[data-memory-at]').waitFor();
   const memory = async () => Number(await deckOf(page, 'b').locator('[data-memory-at]').getAttribute('data-memory-count'));
@@ -137,9 +137,9 @@ test('the hot cue keys, and M work on the Master deck', async ({ smoke }) => {
   await expect.poll(memory).toBe(before + 1);
   await expect.poll(async () => (await smoke.invokes('set_cues')).length).toBeGreaterThan(0);
   expect((await smoke.invokes('set_cues')).every((call) => call.trackId === 5)).toBe(true);
-  await page.keyboard.press('Shift+8');
+  await page.keyboard.press('8');
   await expect(pads(page, 'b')).toHaveCount(onB + 2);
-  await page.keyboard.press('Shift+8');
+  await page.keyboard.press('8');
   await playing(page, 'b', true);
   await playing(page, 'a', false);
   await expect(pads(page, 'a')).toHaveCount(onA);

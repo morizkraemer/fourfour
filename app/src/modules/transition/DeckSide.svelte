@@ -1,13 +1,14 @@
 <!--
-  DeckSide.svelte - Left of a deck's waves: round CUE over round play, then the block of its hot cues. The block is as
-  wide as the deck with more hot cues needs it (`columns`), without any it is gone. 8px around and 5px between: a button
-  is as high as two hot cues and their gap. On an empty deck the two buttons are greyed and take the whole width.
+  DeckSide.svelte - Left of a deck's waves: round CUE over round play, then the block of its hot cues and the "+" that
+  sets the next one. The block is as wide as the deck with more hot cues needs it (`columns`), without any only the slim
+  "+" is left. 8px around and 5px between: a button is as high as two hot cues and their gap. On an empty deck everything is greyed; on the low
+  empty deck B the two buttons take the whole width. Play is filled green while the deck plays.
 -->
 <script lang="ts">
   import { nativeListener } from '$ds/components/nativeListener.js';
   import HotCues from './HotCues.svelte';
   import type { Deck } from '../../stores/decks.svelte.ts';
-  import { withKey } from './key-hint.ts';
+  import { deckAction, withKey } from './key-hint.ts';
   import type { CueColumns } from './layout.ts';
 
   let { deck, columns }: { deck: Deck; columns: CueColumns } = $props();
@@ -16,6 +17,8 @@
   let letter = $derived(id.toUpperCase());
   let track = $derived(deck.state.track);
   let playing = $derived(deck.state.playing);
+  /** The empty deck B is low and has no place for hot cues; an empty deck A keeps its places, greyed. */
+  let low = $derived(!track && id === 'b');
 
   const isPressKey = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
 
@@ -27,12 +30,12 @@
   }
 </script>
 
-<div class="ff-dside" class:ff-dside--empty={!track} class:ff-dside--low={!track && id === 'b'}>
+<div class="ff-dside" class:ff-dside--empty={!track} class:ff-dside--low={low}>
   <div class="ff-dside__go">
     <button
       type="button"
       class="ff-dside__cue"
-      title={withKey(`Cue deck ${letter}, hold to preview`, `deck${letter}.cue`)}
+      title={withKey(`Cue deck ${letter}, hold to preview`, `deck${letter}.cue`, deckAction(id, 'cues.cue', 'deck.other.cue'))}
       aria-label="Cue deck {letter}"
       disabled={!track}
       {@attach nativeListener('pointerdown', (e: PointerEvent) => e.button === 0 && void deck.cueDown())}
@@ -44,7 +47,8 @@
     <button
       type="button"
       class="ff-dside__play"
-      title={withKey(`${playing ? 'Pause' : 'Play'} deck ${letter}`, `deck${letter}.play`)}
+      class:ff-dside__play--on={playing}
+      title={withKey(`${playing ? 'Pause' : 'Play'} deck ${letter}`, `deck${letter}.play`, deckAction(id, 'playback.toggle', 'deck.other.play'))}
       aria-label="{playing ? 'Pause' : 'Play'} deck {letter}"
       disabled={!track}
       onclick={() => void deck.togglePlay()}>
@@ -55,7 +59,7 @@
       {/if}
     </button>
   </div>
-  {#if columns && track}<HotCues {deck} {columns} />{/if}
+  {#if !low}<HotCues {deck} {columns} />{/if}
 </div>
 
 <style>
@@ -74,7 +78,7 @@
     gap: 5px;
     width: 47px;
   }
-  .ff-dside--empty .ff-dside__go {
+  .ff-dside--low .ff-dside__go {
     flex: 1 1 0;
   }
   /* Whole pixels for both buttons in the lower deck B. */
@@ -108,6 +112,15 @@
   }
   .ff-dside__play:hover:not(:disabled) {
     background-color: rgba(34, 197, 94, 0.08);
+  }
+  .ff-dside__play--on,
+  .ff-dside__play--on:hover:not(:disabled) {
+    border-color: #34d06c;
+    background-color: rgba(34, 197, 94, 0.26);
+    color: #d9fbe5;
+  }
+  .ff-dside__play--on:hover:not(:disabled) {
+    background-color: rgba(34, 197, 94, 0.34);
   }
   .ff-dside__cue:disabled,
   .ff-dside__play:disabled {

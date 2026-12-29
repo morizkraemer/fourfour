@@ -285,7 +285,7 @@ for (const size of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }])
     await page.setViewportSize(size);
     await openWithBoth(page);
     const add = deckOf(page, 'a').getByRole('button', { name: 'Add hot cue' });
-    while (await add.isEnabled()) await add.click();
+    while (await add.count()) await add.click();
     await expect(deckOf(page, 'a').locator('[data-pad]')).toHaveCount(8);
     await deckOf(page, 'b').getByRole('button', { name: 'Grid', exact: true }).click();
     const cut = await page.evaluate(() => {

@@ -7,33 +7,33 @@
   import DeckWaves from './transition/DeckWaves.svelte';
   import DeckStats from './transition/DeckStats.svelte';
   import MixerRail from './transition/MixerRail.svelte';
-  import { ROW_A, cueColumns, rowB, sideWidth, type CueColumns } from './transition/layout.ts';
+  import { ROW_A, ZOOM_DEFAULT_MS, cueColumns, rowB, shownColumns, sideWidth, type CueColumns, type ShownColumns } from './transition/layout.ts';
   import { hotCues } from '../lib/cues.ts';
   import { cuesOf } from '../stores/cues.svelte.ts';
   import { decks, mixer, type DeckId } from '../stores/decks.svelte.ts';
   import { dnd } from '../stores/dnd.svelte.ts';
   import { registerWaveZoom } from '../stores/wave-zoom.ts';
 
-  const DEFAULT_VISIBLE_MS = 5000;
-
-  /** The span of both zoom lanes in wall-clock milliseconds. */
-  let visibleMs = $state(DEFAULT_VISIBLE_MS);
+  /** The span of each deck's zoom lane in wall-clock milliseconds: every deck has its own zoom. */
+  let visibleMs = $state<Record<DeckId, number>>({ a: ZOOM_DEFAULT_MS, b: ZOOM_DEFAULT_MS });
   let waves = $state<Partial<Record<DeckId, DeckWaves>>>({});
   let heightB = $derived(rowB(decks.b.state.track !== null));
+  /** An empty deck's lane continues the other deck's wave, so it shows and changes that deck's zoom. */
+  const zoomOf = (id: DeckId): DeckId => (decks[id].state.track ? id : id === 'a' ? 'b' : 'a');
 
-  let neededColumns = $derived(cueColumns(Math.max(...[decks.a, decks.b].map(({ state }) => hotCues(cuesOf(state.track?.id)).length))));
-  /**
-   * The waves of both decks start behind this many columns of hot cues. It only grows while hotswap tries one track
-   * after the other, so the waves do not jump with every candidate, and while a track's cues are still being read.
-   */
-  let shownColumns: CueColumns = 0;
+  let neededColumns = $derived(cueColumns(Math.max(...[decks.a, decks.b].map(({ state }) => hotCues(cuesOf(state.track?.id)).length))) as CueColumns);
+  let shown: ShownColumns | null = null;
+  /** The waves of both decks start behind this many columns of hot cues (see `shownColumns`). */
   let columns = $derived.by(() => {
-    const onlyGrow = mixer.hotswap !== null || decks.a.state.loading || decks.b.state.loading;
-    return (shownColumns = onlyGrow && shownColumns > neededColumns ? shownColumns : neededColumns);
+    const hold = mixer.hotswap !== null || decks.a.state.loading || decks.b.state.loading;
+    const tracks = `${decks.a.state.track?.id ?? ''}/${decks.b.state.track?.id ?? ''}`;
+    return (shown = shownColumns(shown, neededColumns, tracks, hold)).columns;
   });
 
+  /** The zoom keys and commands act on the Master deck. */
   $effect(() => {
-    if (waves.a) return registerWaveZoom(waves.a);
+    const master = waves[mixer.master];
+    if (master) return registerWaveZoom(master);
   });
 
   const dropsOn = (id: DeckId) => dnd.kind === 'tracks' && dnd.dropDeck === id;
@@ -45,7 +45,7 @@
     {@const over = dropsOn(id)}
     <div class="ff-tp__deck ff-tp__deck--{id}" class:ff-tp__deck--over={over} role="group" aria-label="Deck {id.toUpperCase()}" data-drop-deck={id}>
       <DeckSide {deck} {columns} />
-      <DeckWaves bind:this={waves[id]} {deck} {over} {visibleMs} onVisibleMsChange={(ms) => (visibleMs = ms)} />
+      <DeckWaves bind:this={waves[id]} {deck} {over} visibleMs={visibleMs[zoomOf(id)]} onVisibleMsChange={(ms) => (visibleMs[zoomOf(id)] = ms)} />
       <DeckStats {deck} />
     </div>
   {/each}

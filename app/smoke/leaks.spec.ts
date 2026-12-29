@@ -290,7 +290,7 @@ const pinning: Record<string, PinningScenario> = {
   'hot cue editor typed in, then collapsed': {
     run: async ({ page }) => {
       await expandPlayer(page);
-      await page.keyboard.press('Shift+C');
+      await page.keyboard.press('n');
       await page.locator('[data-drop-deck="a"] [data-pad]').first().click({ button: 'right' });
       const name = page.locator('.ff-cue-editor__name');
       await expect(name).toBeVisible();

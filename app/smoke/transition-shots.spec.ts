@@ -69,3 +69,87 @@ test('every state of the mockup', async ({ smoke: { page } }) => {
   await page.getByRole('button', { name: 'Small player' }).click();
   await shot(page, '1b-small-deck-b-loaded');
 });
+
+const storeCues = (page: Page, trackId: number, count: number) =>
+  page.evaluate(
+    ([trackId, count]) =>
+      (window as any).__TAURI_INTERNALS__.invoke('set_cues', {
+        trackId,
+        cues: Array.from({ length: count }, (_, i) => ({ hot_cue_number: i + 1, time_ms: 1000 + i * 21_000, name: i === 1 ? 'Drop' : '' })),
+      }),
+    [trackId, count],
+  );
+
+/** The player alone, at the pixel ratio of the run, and once more at twice the size for a close look. */
+async function player(page: Page, name: string) {
+  await page.waitForTimeout(500);
+  await page.locator('.ff-tp').screenshot({ path: `${DIR}/${name}.png` });
+}
+
+for (const scale of [1, 2]) {
+  test.describe(`${scale}x`, () => {
+    test.use({ deviceScaleFactor: scale, viewport: { width: 1440, height: 900 } });
+
+    for (const [onA, onB] of [[0, 0], [3, 0], [4, 3], [5, 3], [8, 8]] as const) {
+      test(`hot cues ${onA} and ${onB}`, async ({ smoke: { page } }) => {
+        await storeCues(page, 3, onA);
+        await storeCues(page, 5, onB);
+        await loadByDoubleClick(page, A);
+        await page.keyboard.press('Tab');
+        await player(page, `${scale}x-cues-${onA}-b-empty`);
+        await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+        await rowByTitle(page, B).dblclick();
+        await expect(deckOf(page, 'b').locator('.ff-dtitle__name')).toHaveText(B);
+        await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+        await page.keyboard.press('Shift+Space');
+        await expect(deckOf(page, 'b').getByRole('button', { name: 'Play deck B' })).toBeVisible();
+        await page.mouse.move(700, 300);
+        await player(page, `${scale}x-cues-${onA}-${onB}-a-playing-b-paused`);
+      });
+    }
+
+    test('grid tools, zoom buttons, key picker, narrow window', async ({ smoke: { page } }) => {
+      await storeCues(page, 3, 3);
+      await storeCues(page, 5, 5);
+      await loadByDoubleClick(page, A);
+      await page.keyboard.press('Tab');
+      await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+      await rowByTitle(page, B).dblclick();
+      await expect(deckOf(page, 'b').locator('.ff-dtitle__name')).toHaveText(B);
+      await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+
+      await deckOf(page, 'a').getByRole('button', { name: 'Grid', exact: true }).click();
+      await player(page, `${scale}x-grid-open`);
+      await page.setViewportSize({ width: 1100, height: 760 });
+      await player(page, `${scale}x-grid-open-1100`);
+      await deckOf(page, 'a').getByRole('button', { name: 'Done', exact: true }).click();
+      await player(page, `${scale}x-narrow-1100`);
+      await page.setViewportSize({ width: 1440, height: 900 });
+
+      await deckOf(page, 'a').getByRole('button', { name: 'Zoom in' }).hover();
+      await player(page, `${scale}x-zoom-hover`);
+      for (let i = 0; i < 3; i++) await deckOf(page, 'a').getByRole('button', { name: 'Zoom out' }).click();
+      await page.mouse.move(700, 300);
+      await player(page, `${scale}x-zoom-a-out`);
+
+      await deckOf(page, 'b').getByRole('button', { name: 'MT', exact: true }).click();
+      await deckOf(page, 'b').getByRole('button', { name: 'Q', exact: true }).click();
+      await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+      await deckOf(page, 'a').getByRole('button', { name: 'Add memory cue' }).click();
+      await page.mouse.move(700, 300);
+      await player(page, `${scale}x-toggles-mt-q-off-on-b-hotswap-on`);
+      await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+      await page.getByRole('button', { name: 'Small player' }).click();
+      await page.locator('.ff-player-compact__deck').hover();
+      await page.waitForTimeout(300);
+      await page.locator('.ff-player-module').screenshot({ path: `${DIR}/${scale}x-small-strip-letter-hover.png` });
+      await page.keyboard.press('Tab');
+      await deckOf(page, 'a').getByRole('spinbutton', { name: 'BPM', exact: true }).hover();
+      await player(page, `${scale}x-bpm-hover`);
+      await deckOf(page, 'a').getByRole('spinbutton', { name: 'Key', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Played key' })).toBeVisible();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${DIR}/${scale}x-key-picker.png`, clip: { x: 1000, y: 520, width: 440, height: 380 } });
+    });
+  });
+}

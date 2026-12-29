@@ -138,13 +138,15 @@ test('with nothing loaded the player keeps its controls, greyed out, and nothing
   expect(tempoBefore).not.toBeNull();
 });
 
-test('Q is a text toggle next to MT, stays readable on hover and press, and is remembered after a reload', async ({ smoke: { page } }) => {
+test('Q is a text toggle next to MT (blue, MT red), stays readable on hover and press, and is remembered after a reload', async ({ smoke: { page } }) => {
   await loadByDoubleClick(page, TRACK);
   const q = quantizeButton(page);
   const mt = masterTempoButton(page);
   const colour = (button: typeof q) => button.evaluate((el) => getComputedStyle(el).color);
   const background = (button: typeof q) => button.evaluate((el) => getComputedStyle(el).backgroundColor);
   const blue = 'rgb(59, 130, 246)';
+  /** Master Tempo is red while on. */
+  const red = 'rgb(248, 113, 113)';
 
   await quantizeOff(page);
   await page.mouse.move(0, 0);
@@ -179,11 +181,11 @@ test('Q is a text toggle next to MT, stays readable on hover and press, and is r
     await mt.hover();
     await header.screenshot({ path: `${SHOTS}/toggles-mt-off-hover.png` });
     await mt.click();
-    await expect.poll(() => colour(mt)).toBe(blue);
+    await expect.poll(() => colour(mt)).toBe(red);
   }
 
   await mt.hover();
-  expect(await colour(mt)).toBe(blue);
+  expect(await colour(mt)).toBe(red);
 
   await page.reload();
   await page.locator('[data-track-row]').first().waitFor();
@@ -201,7 +203,7 @@ test('a hot cue set at the playhead snaps to the grid only with Q on', async ({ 
   await expandWithTrack(page);
   await quantizeOff(page);
   await parkOnHotCueA(page);
-  await page.keyboard.press('Shift+C');
+  await page.keyboard.press('n');
   await expect.poll(async () => (await smoke.invokes('set_cues')).length).toBeGreaterThan(0);
   const free = (await smoke.invokes('set_cues')).at(-1)!.cues.find((c: { hot_cue_number: number }) => c.hot_cue_number === 2).time_ms as number;
   expect(Math.abs(free - HOT_CUE_A_MS)).toBeLessThan(2000);
@@ -214,7 +216,7 @@ test('a hot cue set at the playhead snaps to the grid only with Q on', async ({ 
   await page.locator('[data-drop-deck="a"] [data-pad="B"]').click({ modifiers: ['Alt'] });
   await expect.poll(lastSaveHasCueB).toBe(false);
   await quantizeButton(page).click();
-  await page.keyboard.press('Shift+C');
+  await page.keyboard.press('n');
   await expect.poll(lastSaveHasCueB).toBe(true);
   const snapped = (await smoke.invokes('set_cues')).at(-1)!.cues.find((c: { hot_cue_number: number }) => c.hot_cue_number === 2).time_ms as number;
   expect(distanceToStep(snapped)).toBeLessThan(1);

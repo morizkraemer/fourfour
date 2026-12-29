@@ -5,7 +5,9 @@
   it; the pointer is locked while dragging so the drag runs past the screen edge. Alt-click or
   double-click resets it. Alt makes − / + and drags fine, Shift makes drags coarse.
   With `onEdit`, a right-click or Shift+Enter opens the editor of the stored value behind it.
-  `fill` is the 24 px one of the big player: as wide as its row, greyed instead of faded without a value.
+  `fill` is the 24 px one of the big player: as wide as its row, greyed instead of faded without a value. There it has no
+  - / + (`stepper` off): two small arrows at its edge say that it is dragged, Shift makes drags and arrow keys fine
+  (`fine="shift"`), and with `onPick` a click opens a picker instead of the typing (Enter still types).
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -24,6 +26,7 @@
     disabled = false,
     stepper = true,
     fill = false,
+    fine = 'alt',
     valueEl = $bindable(),
     hint = '',
     editText = text,
@@ -32,6 +35,7 @@
     onSet,
     onReset,
     onEdit,
+    onPick,
   }: {
     label: string;
     text: string;
@@ -41,6 +45,7 @@
     disabled?: boolean;
     stepper?: boolean;
     fill?: boolean;
+    fine?: 'alt' | 'shift';
     valueEl?: HTMLElement;
     hint?: string;
     editText?: string;
@@ -49,7 +54,18 @@
     onSet: (typed: string) => boolean;
     onReset?: () => void;
     onEdit?: () => void;
+    onPick?: () => void;
   } = $props();
+
+  type Keys = { altKey: boolean; shiftKey: boolean };
+  /** How big a step is: Alt fine and Shift coarse, or with `fine="shift"` Shift (and Alt) fine. */
+  const tier = (keys: Keys): Tier => (fine === 'shift' ? (keys.shiftKey || keys.altKey ? 'fine' : 'normal') : tierOf(keys));
+  let bare = $derived(!stepper);
+  let how = $derived.by(() => {
+    const drag = fine === 'shift' ? 'Drag up or down to change, with Shift in finer steps' : 'Drag to change';
+    const click = onPick ? 'click to pick' : 'click to type';
+    return `${drag}, ${click}${onReset ? ', double-click or Alt-click to reset' : ''}`;
+  });
 
   let editing = $state(false);
   let draft = $state('');
@@ -133,7 +149,7 @@
       accumulated -= movement;
       const units = Math.trunc(accumulated / pxPerUnit);
       if (units !== 0) {
-        onStep(units, tierOf(move), false);
+        onStep(units, tier(move), false);
         accumulated -= units * pxPerUnit;
       }
     }
@@ -145,6 +161,7 @@
       document.body.classList.remove('ff-tempo-dragging');
       if (locked && document.pointerLockElement === valueEl) document.exitPointerLock();
       if (dragging) dragging = false;
+      else if (onPick) onPick();
       else startEditing();
     }
 
@@ -161,7 +178,7 @@
       else startEditing();
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
-      onStep(event.key === 'ArrowUp' ? 1 : -1, tierOf(event), true);
+      onStep(event.key === 'ArrowUp' ? 1 : -1, tier(event), true);
     }
   }
 
@@ -186,7 +203,7 @@
       title={`Lower ${label}`}
       aria-label={`Lower ${label}`}
       {disabled}
-      onclick={(event) => onStep(-1, tierOf(event), true)}><Icon name="minus" size={11} /></button>
+      onclick={(event) => onStep(-1, tier(event), true)}><Icon name="minus" size={11} /></button>
   {/if}
   <div
     class="ff-tfield__value"
@@ -197,7 +214,7 @@
     tabindex={disabled ? -1 : 0}
     aria-label={label}
     aria-valuetext={text}
-    title={disabled ? undefined : [onReset ? 'Click to type, drag to change, double-click or Alt-click to reset' : 'Click to type, drag to change', hint].filter(Boolean).join('. ')}
+    title={disabled ? undefined : [bare ? how : onReset ? 'Click to type, drag to change, double-click or Alt-click to reset' : 'Click to type, drag to change', hint].filter(Boolean).join('. ')}
     onpointerdown={onPointerDown}
     onkeydown={onKeyDown}
     oncontextmenu={onContextMenu}
@@ -218,6 +235,9 @@
         onblur={onInputBlur} />
     {:else}
       <span class="ff-tfield__text" style:color={color}>{text}</span>
+      {#if bare && fill && !disabled}
+        <svg class="ff-tfield__grip" viewBox="0 0 7 12" width="7" height="12" aria-hidden="true"><path d="M1 4.5L3.5 2L6 4.5M1 7.5L3.5 10L6 7.5" /></svg>
+      {/if}
     {/if}
   </div>
   {#if stepper}
@@ -227,7 +247,7 @@
       title={`Raise ${label}`}
       aria-label={`Raise ${label}`}
       {disabled}
-      onclick={(event) => onStep(1, tierOf(event), true)}><Icon name="plus" size={11} /></button>
+      onclick={(event) => onStep(1, tier(event), true)}><Icon name="plus" size={11} /></button>
   {/if}
 </div>
 
@@ -300,6 +320,30 @@
     flex: 1 1 0;
     min-width: 0;
     font-size: var(--ff-type-compact);
+  }
+  /* Without - and +: the arrows at the edge say "drag me", stronger under the pointer. */
+  .ff-tfield--bare.ff-tfield--fill .ff-tfield__value {
+    position: relative;
+  }
+  .ff-tfield--bare.ff-tfield--fill:not(.ff-tfield--disabled):hover {
+    border-color: var(--ff-border-hover);
+  }
+  .ff-tfield__grip {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    fill: none;
+    stroke: var(--ff-faint);
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  .ff-tfield__value:hover .ff-tfield__grip,
+  .ff-tfield__value:focus-visible .ff-tfield__grip,
+  .ff-tfield__value--dragging .ff-tfield__grip {
+    stroke: var(--ff-text);
   }
   .ff-tfield__value:hover,
   .ff-tfield__value:focus-visible {

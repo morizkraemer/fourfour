@@ -1,28 +1,24 @@
 <!--
-  DeckTools.svelte - The tools at the end of a deck's title line: "+" sets the next hot cue at the playhead, the memory
-  cues are one stepper with the triangle that marks them on the whole track, then quantize and the Grid button.
+  DeckTools.svelte - The tools at the end of a deck's title line: the memory cues are one stepper with the triangle that
+  marks them on the whole track, then quantize and the Grid button. (Hot cues are set beside CUE and play.)
 -->
 <script lang="ts">
   import './tool-row.css';
-  import { ToggleBox } from '$ds';
-  import { mixer, type Deck } from '../../stores/decks.svelte.ts';
+  import TextToggle from '../TextToggle.svelte';
+  import type { Deck } from '../../stores/decks.svelte.ts';
   import { altKey } from '../../stores/alt-key.svelte.ts';
   import { cuesOf } from '../../stores/cues.svelte.ts';
   import { quantize, quantizeMs, setQuantize } from '../../stores/quantize.svelte.ts';
-  import { addHotCueAtPlayhead, addMemoryCueAtPlayhead, deleteCue, fireMemoryCue } from '../../stores/cue-actions.ts';
-  import { cueKey, firstFreeSlot, formatCueTime, memoryCues, slotLetter } from '../../lib/cues.ts';
+  import { addMemoryCueAtPlayhead, deleteCue, fireMemoryCue } from '../../stores/cue-actions.ts';
+  import { cueKey, formatCueTime, memoryCues } from '../../lib/cues.ts';
   import { memoryCueAt, memoryCueStep } from '../../lib/memoryStep.ts';
-  import { withKey } from './key-hint.ts';
+  import { deckAction, withKey } from './key-hint.ts';
 
   let { deck }: { deck: Deck } = $props();
 
   let letter = $derived(deck.state.id.toUpperCase());
   let track = $derived(deck.state.track);
   let cues = $derived(cuesOf(track?.id));
-  let freeSlot = $derived(firstFreeSlot(cues));
-
-  /** The cue keys act on the Master deck, so only its buttons name them. */
-  const masterKey = (text: string, actionId: string) => (mixer.master === deck.state.id ? withKey(text, actionId) : text);
 
   let memory = $derived(memoryCues(cues));
   let memoryTimes = $derived(memory.map((cue) => quantizeMs(track?.beats ?? [], cue.timeMs)));
@@ -49,14 +45,7 @@
 </script>
 
 <div class="ff-tl" role="group" aria-label="Cues of deck {letter}" data-cue-tools>
-  <button
-    type="button"
-    class="ff-dtools__add"
-    title={freeSlot === null ? 'All eight hot cues are set' : masterKey(`Hot cue ${slotLetter(freeSlot)}: set it at the playhead`, 'cues.hot.add')}
-    aria-label="Add hot cue"
-    disabled={!track || freeSlot === null}
-    onclick={() => addHotCueAtPlayhead(null, deck)}>+</button>
-  <div class="ff-tl__box ff-dtools__mem" class:ff-tl__box--off={!track} role="group" aria-label="Memory cues">
+  <div class="ff-tl__box" class:ff-tl__box--off={!track} role="group" aria-label="Memory cues">
     <button type="button" class="ff-tl__c" title="Previous memory cue" aria-label="Previous memory cue" disabled={previous === null} onclick={() => fire(previous)}>‹</button>
     <button
       type="button"
@@ -71,14 +60,13 @@
     <button
       type="button"
       class="ff-tl__c"
-      title={masterKey('Memory cue: mark the playhead with a red triangle', 'cues.memory.add')}
+      title={withKey('Memory cue: mark the playhead with a red triangle', deckAction(deck.state.id, 'cues.memory.add', 'deck.other.memory.add'))}
       aria-label="Add memory cue"
       disabled={!track}
       onclick={() => addMemoryCueAtPlayhead(deck)}>+</button>
   </div>
   <span class="ff-tl__end">
-    <ToggleBox
-      small
+    <TextToggle
       label="Q"
       on={!!track && quantize.on}
       disabled={!track}
@@ -91,35 +79,6 @@
 </div>
 
 <style>
-  .ff-dtools__add {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 18px;
-    padding: 0 0 1px;
-    border: 1px solid var(--ff-border-hi);
-    border-radius: var(--ff-radius-sm);
-    background: var(--ff-surface);
-    color: var(--ff-text-mid);
-    font: 500 13px / 1 var(--ff-font);
-    cursor: pointer;
-  }
-  .ff-dtools__add:hover:not(:disabled) {
-    border-color: var(--ff-border-hover);
-    background: var(--ff-elev);
-    color: var(--ff-text);
-  }
-  .ff-dtools__add:disabled {
-    border-color: var(--ff-border);
-    background: transparent;
-    color: var(--ff-faint);
-    cursor: default;
-  }
-  .ff-dtools__mem {
-    margin-left: var(--ff-space-1);
-  }
   /* Wide enough for "10/12": "+" stays where it is whatever the count. */
   .ff-dtools__at {
     display: inline-flex;

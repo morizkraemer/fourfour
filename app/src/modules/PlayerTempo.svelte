@@ -3,13 +3,15 @@
   KEY field the key being played (analysed key shifted by semitones).
 
   Without props it is the small strip's row, for the Master deck. With `deck` and `field` it is that one field in the
-  big player, where a right-click opens the popup that edits the stored BPM or key.
+  big player: dragged up or down (Shift for finer steps), without - and +. A click types the BPM or opens the picker of
+  the played key; a right-click opens the popup that edits the stored BPM or key.
 -->
 <script lang="ts">
   import { keyColor } from '$ds';
   import TempoField from './TempoField.svelte';
+  import TextToggle from './TextToggle.svelte';
   import LazyMount from '../lib/LazyMount.svelte';
-  import { trackBpmPopup, trackKeyPopup } from '../lib/lazy-views.ts';
+  import { playedKeyPopup, trackBpmPopup, trackKeyPopup } from '../lib/lazy-views.ts';
   import { closeTrackModes } from '../stores/player.svelte.ts';
   import { masterDeck, type Deck } from '../stores/decks.svelte.ts';
   import { quantize, setQuantize } from '../stores/quantize.svelte.ts';
@@ -28,6 +30,7 @@
     percentForBpm,
     percentFromRatio,
     playingBpm,
+    shiftForKey,
     shiftedKey,
     type Tier,
   } from '../lib/tempo.ts';
@@ -79,8 +82,19 @@
   let anchor: HTMLElement | undefined = $state();
   let popupOpen = $derived(field === 'bpm' ? deck.state.trackBpmMode : field === 'key' && deck.state.trackKeyMode);
 
+  /** The picker of the played key, open on a click on the key field of the big player. */
+  let picking = $state(false);
+  let pickerOpen = $derived(picking && field === 'key' && hasKey);
+
+  function pickKey(key: string) {
+    const shift = shiftForKey(analysedKey, key, pitchShift);
+    if (shift !== null) deck.setKeyShift(clampShift(shift - (pitchShift - tempo.keyShift)));
+    picking = false;
+  }
+
   function toggleTrackEdit() {
     const open = !popupOpen;
+    picking = false;
     closeTrackModes();
     if (field === 'bpm') deck.state.trackBpmMode = open;
     else deck.state.trackKeyMode = open;
@@ -97,6 +111,8 @@
     {#if field === 'bpm'}
       <TempoField
         fill
+        stepper={false}
+        fine="shift"
         bind:valueEl={anchor}
         label="BPM"
         text={hasBpm ? formatBpm(bpmNow) : '---.--'}
@@ -112,6 +128,8 @@
     {:else}
       <TempoField
         fill
+        stepper={false}
+        fine="shift"
         bind:valueEl={anchor}
         label="Key"
         text={hasKey ? keyNow : '--'}
@@ -122,27 +140,38 @@
         hint="Right-click to edit the track key"
         onStep={stepKey}
         onSet={setKey}
-        onReset={() => deck.setKeyShift(0)}
-        onEdit={toggleTrackEdit} />
+        onReset={() => {
+          picking = false;
+          deck.setKeyShift(0);
+        }}
+        onEdit={toggleTrackEdit}
+        onPick={() => {
+          closeTrackModes();
+          picking = !picking;
+        }} />
     {/if}
   </span>
   {#if popupOpen}<LazyMount view={field === 'bpm' ? trackBpmPopup : trackKeyPopup} props={{ deck, anchor }} />{/if}
+  {#if pickerOpen}
+    <LazyMount
+      view={playedKeyPopup}
+      props={{
+        anchor,
+        analysedKey,
+        keyNow,
+        shifted: pitchShift !== 0,
+        onPick: pickKey,
+        onReset: () => {
+          deck.setKeyShift(0);
+          picking = false;
+        },
+        onClose: () => (picking = false),
+      }} />
+  {/if}
 {:else}
 <div class="ff-ptempo" class:ff-ptempo--idle={!track} role="group" aria-label="Tempo and key">
-    <button
-      type="button"
-      class="ff-ptempo__toggle"
-      aria-pressed={tempo.keyLock}
-      disabled={!track}
-      title="Master Tempo: keep the key when the tempo changes"
-      onclick={() => deck.setKeyLock(!tempo.keyLock)}>MT</button>
-    <button
-      type="button"
-      class="ff-ptempo__toggle"
-      aria-pressed={quantize.on}
-      disabled={!track}
-      title="Quantize: hot cues and CUE snap to the beat grid"
-      onclick={() => setQuantize(!quantize.on)}>Q</button>
+    <TextToggle label="MT" tone="red" on={tempo.keyLock} disabled={!track} title="Master Tempo: keep the key when the tempo changes" onToggle={() => deck.setKeyLock(!tempo.keyLock)} />
+    <TextToggle label="Q" on={quantize.on} disabled={!track} title="Quantize: hot cues and CUE snap to the beat grid" onToggle={() => setQuantize(!quantize.on)} />
     <TempoField
       label="Key"
       text={hasKey ? keyNow : '—'}
@@ -177,35 +206,6 @@
   .ff-ptempo--idle {
     opacity: 0.45;
     pointer-events: none;
-  }
-  .ff-ptempo__toggle {
-    flex: none;
-    padding: 3px 4px;
-    border: none;
-    border-radius: var(--ff-radius-xs);
-    background: none;
-    color: var(--ff-text-mid);
-    font-family: var(--ff-font-mono);
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    cursor: pointer;
-    transition: color var(--ff-motion-fast) var(--ff-easing), background-color var(--ff-motion-fast) var(--ff-easing);
-  }
-  .ff-ptempo__toggle:hover:not(:disabled) {
-    background: var(--ff-hover);
-  }
-  .ff-ptempo__toggle:active:not(:disabled) {
-    background: var(--ff-select);
-  }
-  .ff-ptempo__toggle:focus-visible {
-    outline: 1px solid var(--ff-border-hi);
-  }
-  .ff-ptempo__toggle[aria-pressed='true'] {
-    color: var(--ff-toggle-on, #3b82f6);
-  }
-  .ff-ptempo__toggle:disabled {
-    cursor: default;
   }
   .ff-ptempo__field {
     flex: 1 1 0;

@@ -119,7 +119,7 @@ test('memory cues add at the playhead, step and remove with Alt', async ({ smoke
   await expect.poll(count).toBe(before);
 });
 
-test('adds the next free hot cue with Shift+C and removes one with Alt', async ({ smoke }) => {
+test('adds the next free hot cue with N and removes one with Alt', async ({ smoke }) => {
   const { page } = smoke;
   await loadByDoubleClick(page, TRACK);
   await page.locator('.ff-player-compact__expand-btn').click();
@@ -127,7 +127,7 @@ test('adds the next free hot cue with Shift+C and removes one with Alt', async (
   await expect(pads).toHaveCount(1);
   await expect(pads).toHaveAttribute('data-pad', 'A');
 
-  await page.keyboard.press('Shift+C');
+  await page.keyboard.press('n');
   await expect(pads).toHaveCount(2);
   await expect(pads.nth(1)).toHaveAttribute('data-pad', 'B');
   await expect.poll(async () => (await smoke.invokes('set_cues')).length).toBeGreaterThan(0);

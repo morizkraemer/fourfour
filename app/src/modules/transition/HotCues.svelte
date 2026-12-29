@@ -1,7 +1,9 @@
 <!--
-  HotCues.svelte - The hot cues of one deck that are set, as cells right of CUE and play. Up to four stand in one column
-  over the whole width, with their names if that is two columns wide; more stand in two, A to D and E to H, each letter
-  in its own place. Press jumps and plays, right-click renames, recolours or deletes, Alt-click deletes.
+  HotCues.svelte - The hot cues of one deck that are set, as cells right of CUE and play, and after them "+", the cell
+  that sets the next one at the playhead (gone when all eight are set). Up to four cells stand in one column over the
+  whole width, the cues with their names if that is two columns wide; more stand in two, A to D and E to H, each letter
+  in its own place and "+" in the place of the next free one. Without a hot cue on either deck "+" stands alone and slim.
+  Press jumps and plays, right-click renames, recolours or deletes, Alt-click deletes.
 -->
 <script lang="ts">
   import { CueEditor } from '$ds';
@@ -9,23 +11,27 @@
   import type { Deck } from '../../stores/decks.svelte.ts';
   import { altKey } from '../../stores/alt-key.svelte.ts';
   import { cuesOf } from '../../stores/cues.svelte.ts';
-  import { deleteCue, deleteHotCue, recolorCue, renameCue, triggerHotCue } from '../../stores/cue-actions.ts';
-  import { CUE_PALETTE, cueChip, hotCues, type CueChip } from '../../lib/cues.ts';
+  import { addHotCueAtPlayhead, deleteCue, deleteHotCue, recolorCue, renameCue, triggerHotCue } from '../../stores/cue-actions.ts';
+  import { CUE_PALETTE, cueChip, firstFreeSlot, hotCues, slotLetter, type CueChip } from '../../lib/cues.ts';
   import { padAction, padFace } from '../../lib/padModifier.ts';
-  import { CUE_ROWS, cueColumns, type CueColumns } from './layout.ts';
+  import { deckAction, withKey } from './key-hint.ts';
+  import { CUE_ROWS, cueCells, type CueColumns } from './layout.ts';
 
   let { deck, columns }: { deck: Deck; columns: CueColumns } = $props();
 
   let track = $derived(deck.state.track);
-  let chips = $derived(hotCues(cuesOf(track?.id)).map(cueChip));
-  let split = $derived(cueColumns(chips.length) === 2);
+  let cues = $derived(cuesOf(track?.id));
+  let chips = $derived(hotCues(cues).map(cueChip));
+  let freeSlot = $derived(firstFreeSlot(cues));
+  let split = $derived(cueCells(chips.length) > CUE_ROWS);
   /** One column over the width of two has room for the names. */
   let named = $derived(columns === 2 && !split);
 
   let editing = $state<{ trackId: number; slot: number; left: number; bottom: number } | null>(null);
   let editingChip = $derived(editing && editing.trackId === track?.id ? (chips.find((chip) => chip.slot === editing?.slot) ?? null) : null);
 
-  const placeOf = (chip: CueChip) => (split ? `${((chip.slot - 1) % CUE_ROWS) + 1} / ${chip.slot > CUE_ROWS ? 2 : 1}` : undefined);
+  const placeOf = (slot: number) => (split ? `${((slot - 1) % CUE_ROWS) + 1} / ${slot > CUE_ROWS ? 2 : 1}` : undefined);
+  const keyOf = (slot: number) => deckAction(deck.state.id, `deck.master.hot${slot}`, `deck.other.hot${slot}`);
 
   function press(chip: CueChip, alt: boolean) {
     if (padAction(alt, true) !== 'delete') {
@@ -48,23 +54,32 @@
   }
 </script>
 
-<div class="ff-hcues" class:ff-hcues--split={split} role="group" aria-label="Hot cues of deck {deck.state.id.toUpperCase()}">
+<div class="ff-hcues" class:ff-hcues--split={split} class:ff-hcues--slim={columns === 0} role="group" aria-label="Hot cues of deck {deck.state.id.toUpperCase()}">
   {#each chips as chip (chip.key)}
     <button
       type="button"
       class="ff-hcues__cell"
       class:ff-hcues__cell--remove={altKey.held}
       style:--cue-color={chip.color}
-      style:grid-area={placeOf(chip)}
-      title="{chip.label}: jump and play (right-click to rename, recolour or delete)"
+      style:grid-area={placeOf(chip.slot)}
+      title={withKey(`${chip.label}: jump and play, right-click to rename, recolour or delete`, keyOf(chip.slot))}
       aria-label="Hot cue {chip.label}"
       data-pad={chip.letter}
       {@attach nativeListener('pointerdown', (e: PointerEvent) => e.button === 0 && press(chip, e.altKey))}
       {@attach nativeListener('click', (e: MouseEvent) => e.detail === 0 && press(chip, e.altKey))}
       {@attach nativeListener('contextmenu', (e: MouseEvent) => openEditor(e, chip))}><b>{padFace(chip.letter, true, altKey.held)}</b><span class="ff-hcues__time">{chip.time}</span>{#if named && chip.name}<span class="ff-hcues__name">{chip.name}</span>{/if}</button>
-  {:else}
-    <span class="ff-hcues__none">No hotcues</span>
   {/each}
+  {#if freeSlot !== null}
+    <button
+      type="button"
+      class="ff-hcues__add"
+      style:grid-area={placeOf(freeSlot)}
+      title={withKey(`Hot cue ${slotLetter(freeSlot)}: set it at the playhead`, deckAction(deck.state.id, 'cues.hot.add', 'deck.other.hot.add'))}
+      aria-label="Add hot cue"
+      data-next-pad={slotLetter(freeSlot)}
+      disabled={!track}
+      onclick={() => addHotCueAtPlayhead(null, deck)}>+</button>
+  {/if}
   {#if editing && editingChip && track}
     <div class="ff-hcues__editor" style:left="{editing.left}px" style:bottom="{editing.bottom}px">
       <CueEditor
@@ -147,13 +162,34 @@
     font: var(--ff-type-small) / 1.3 var(--ff-font);
     text-align: left;
   }
-  .ff-hcues__none {
-    align-self: center;
-    padding-left: 4px;
+  /* The next cell: the same box, drawn as a place still to fill. */
+  .ff-hcues__add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 21px;
+    padding: 0 0 1px;
+    border: 1px dashed var(--ff-border-hover);
+    border-radius: var(--ff-radius-sm);
+    background: transparent;
+    color: var(--ff-text-mid);
+    font: 500 14px / 1 var(--ff-font);
+    cursor: pointer;
+  }
+  .ff-hcues__add:hover:not(:disabled) {
+    border-style: solid;
+    background: var(--ff-elev);
+    color: var(--ff-text);
+  }
+  .ff-hcues__add:disabled {
+    border-color: var(--ff-border);
     color: var(--ff-faint);
-    font-size: var(--ff-type-small);
-    white-space: nowrap;
-    user-select: none;
+    cursor: default;
+  }
+  .ff-hcues__add:focus-visible {
+    outline: 1px solid var(--ff-text-mid);
+    outline-offset: -1px;
   }
   .ff-hcues__editor {
     position: absolute;

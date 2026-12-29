@@ -9,4 +9,5 @@ export const stickInspector = lazyView(() => import('../modules/StickInspector.s
 export const transitionPlayer = lazyView(() => import('../modules/TransitionPlayer.svelte'));
 export const libraryActivityMenu = lazyView(() => import('../modules/LibraryActivityMenu.svelte'));
 export const trackKeyPopup = lazyView(() => import('../modules/TrackKeyPopup.svelte'));
+export const playedKeyPopup = lazyView(() => import('../modules/PlayedKeyPopup.svelte'));
 export const trackBpmPopup = lazyView(() => import('../modules/TrackBpmPopup.svelte'));

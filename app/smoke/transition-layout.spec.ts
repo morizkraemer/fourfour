@@ -8,8 +8,8 @@ const LONG_TITLE = 'Afterimage of a Slowly Dissolving Coastline (Extended Night 
 const SHOTS = process.env.SHOTS_DIR;
 /** Longer than the 120 ms a hotswap pick settles. */
 const SETTLED_MS = 400;
-/** Width left of the waves with no, one and two columns of hot cues. */
-const SIDE = [63, 134, 202];
+/** Width left of the waves with only the slim "+", and with one and two columns of hot cues. */
+const SIDE = [91, 134, 202];
 
 const pads = (page: Page, id: Id) => deckOf(page, id).locator('[data-pad]');
 const addCue = (page: Page, id: Id) => deckOf(page, id).getByRole('button', { name: 'Add hot cue', exact: true });
@@ -55,7 +55,7 @@ async function expectSide(page: Page, columns: 0 | 1 | 2) {
   expect({ x: b.x, width: b.width }).toEqual({ x: a.x, width: a.width });
 }
 
-for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 1], [3, 4, 1], [5, 3, 2], [0, 8, 2], [8, 8, 2]] as const) {
+for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 2], [3, 4, 2], [5, 3, 2], [0, 8, 2], [8, 8, 2]] as const) {
   test(`${onA} and ${onB} hot cues: ${columns} columns, both waves start at one place`, async ({ smoke: { page } }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openWith(page, onA, onB);
@@ -67,14 +67,15 @@ for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 1], [3, 4, 1], [
           return { letter: (el as HTMLElement).dataset.pad!, x, y, width, height };
         }),
       );
-      const wide = count > 4 || columns === 1 ? 63 : 131;
+      // Four hot cues and "+" are five cells: two columns, like five hot cues.
+      const wide = count >= 4 || columns === 1 ? 63 : 131;
       expect(cells.every((cell) => cell.width === wide && cell.height === 21), JSON.stringify(cells)).toBe(true);
       expect(new Set(cells.map((cell) => cell.x)).size).toBe(count === 0 ? 0 : count > 4 ? 2 : 1);
       for (const cell of cells) expect(cell.y, `${cell.letter} stands in its row`).toBe(cells['ABCDEFGH'.indexOf(cell.letter) % 4].y);
       const deck = (await deckOf(page, id).boundingBox())!;
       if (count) expect(cells[0].y - deck.y).toBe(8);
-      await expect(deckOf(page, id).getByText('No hotcues')).toHaveCount(columns && !count ? 1 : 0);
-      if (count === 8) await expect(addCue(page, id)).toBeDisabled();
+      await expect(deckOf(page, id).getByText('No hotcues')).toHaveCount(0);
+      if (count === 8) await expect(addCue(page, id)).toHaveCount(0);
       else await expect(addCue(page, id)).toBeEnabled();
     }
     await expect(deckOf(page, 'b').getByText('Drop', { exact: true })).toHaveCount(columns === 2 && onB === 3 ? 1 : 0);
@@ -144,7 +145,7 @@ const stopWatching = (page: Page) =>
 const TRANSPORT = ['deck_play', 'deck_pause', 'deck_stop', 'deck_set_position'];
 const transportCalls = async (smoke: Smoke) => (await Promise.all(TRANSPORT.map(async (cmd) => (await smoke.invokes(cmd)).length))).join();
 
-for (const [border, before] of [['0 to 1', 0], ['4 to 5', 4]] as const) {
+for (const [border, before] of [['0 to 1', 0], ['3 to 4', 3]] as const) {
   test(`setting and deleting a hot cue across ${border} while playing moves both waves once, without a stale or blank frame`, async ({ smoke }) => {
     const { page } = smoke;
     await openWith(page, before, 0);
@@ -156,7 +157,6 @@ for (const [border, before] of [['0 to 1', 0], ['4 to 5', 4]] as const) {
     for (const act of ['set', 'delete'] as const) {
       const from = act === 'set' ? narrow : narrow + 1;
       const to = act === 'set' ? narrow + 1 : narrow;
-      const add = await addCue(page, 'a').boundingBox();
       await watchWaves(page);
       await page.waitForTimeout(200);
       if (act === 'set') await addCue(page, 'a').click();
@@ -166,7 +166,6 @@ for (const [border, before] of [['0 to 1', 0], ['4 to 5', 4]] as const) {
       expect(lefts, 'both decks move together and once').toEqual([[SIDE[from], SIDE[from]], [SIDE[to], SIDE[to]]]);
       expect(resized, 'one frame moves them, painted whole').toEqual([{ stale: 0, blank: 0, headless: 0 }]);
       expect(times.length, 'the deck plays on').toBeGreaterThan(2);
-      expect(await addCue(page, 'a').boundingBox(), '"+" stays where it is').toEqual(add);
       await expectSide(page, to as 0 | 1 | 2);
     }
     expect(await transportCalls(smoke)).toBe(calls);
@@ -295,6 +294,6 @@ for (const width of [1280, 1440]) {
     await expect(deckOf(page, 'b').locator('.ff-dtitle__artist'), 'beside the grid tools only the title, where both do not fit').toBeVisible({ visible: width > 1280 });
     await shot(page, `long-grid-${width}`);
     await done.click();
-    await expect(addCue(page, 'b')).toBeVisible();
+    await expect(deckOf(page, 'b').getByRole('button', { name: 'Grid', exact: true })).toBeVisible();
   });
 }

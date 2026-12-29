@@ -1,11 +1,12 @@
 <!--
   DeckWaves.svelte - The waves of one deck: its line (who it is and its tools), the whole track, and the running zoom lane
-  with the playhead in its centre. Deck B is mirrored, so the two lanes touch. Both lanes show the same span of wall-clock time (`visibleMs`) at
-  their deck's tempo, so they scroll at one speed and locked beats line up. An empty deck's lane continues the other
-  deck's grid.
+  with the playhead in its centre. Deck B is mirrored, so the two lanes touch. A lane shows `visibleMs` of wall-clock time
+  at its deck's tempo; each deck has its own zoom (wheel or pinch over its lane, or the two small buttons at its left edge).
+  An empty deck's lane continues the other deck's grid at that deck's zoom.
 -->
 <script lang="ts">
-  import { WaveformView } from '$ds';
+  import { Icon, WaveformView } from '$ds';
+  import DeckHotswap from './DeckHotswap.svelte';
   import DeckTitle from './DeckTitle.svelte';
   import DeckTools from './DeckTools.svelte';
   import DeckGridTools from './DeckGridTools.svelte';
@@ -22,6 +23,7 @@
   import { nearestGridStepMs } from '../../lib/quantize.ts';
   import { getWaveformWindow } from '../../services/tauri.svelte.ts';
   import { windowFromBytes } from '../../services/waveform-bands.ts';
+  import { ZOOM_MAX_MS, ZOOM_MIN_MS } from './layout.ts';
 
   let { deck, over = false, visibleMs, onVisibleMsChange }: { deck: Deck; over?: boolean; visibleMs: number; onVisibleMsChange: (ms: number) => void } =
     $props();
@@ -76,6 +78,7 @@
 {#snippet line()}
   <div class="ff-dwaves__line">
     <DeckTitle {deck} {over} />
+    <DeckHotswap {deck} />
     {#if low}{:else if track && deck.state.gridOpen}<DeckGridTools {deck} {nudgeMs} />{:else}<DeckTools {deck} />{/if}
   </div>
 {/snippet}
@@ -130,6 +133,12 @@
       onSeek={track ? seek : undefined}
       onCueMove={moveCue}
       {cueSnap} />
+    {#if track}
+      <div class="ff-dwaves__zooms" role="group" aria-label="Zoom of deck {id.toUpperCase()}">
+        <button type="button" title="Zoom in" aria-label="Zoom in" disabled={visibleMs <= ZOOM_MIN_MS} onclick={zoomIn}><Icon name="plus" size={9} /></button>
+        <button type="button" title="Zoom out" aria-label="Zoom out" disabled={visibleMs >= ZOOM_MAX_MS} onclick={zoomOut}><Icon name="minus" size={9} /></button>
+      </div>
+    {/if}
   </div>
 {/snippet}
 
@@ -162,6 +171,7 @@
     align-items: center;
     height: 23px;
     min-width: 0;
+    container: deck-line / inline-size;
   }
   .ff-dwaves__view {
     position: relative;
@@ -218,6 +228,49 @@
     position: relative;
     flex: 1 1 0;
     min-height: 0;
+  }
+  /* Zoom in over zoom out at the left edge, in the middle of the lane's height: clear of the cue flags and far from the playhead. */
+  .ff-dwaves__zooms {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transform: translateY(-50%);
+    opacity: 0.7;
+    transition: opacity var(--ff-motion-fast) ease;
+  }
+  .ff-dwaves__zoom:hover .ff-dwaves__zooms,
+  .ff-dwaves__zooms:focus-within {
+    opacity: 1;
+  }
+  .ff-dwaves__zooms button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 15px;
+    padding: 0;
+    border: 1px solid var(--ff-border-hi);
+    border-radius: var(--ff-radius-sm);
+    background: rgba(10, 10, 10, 0.78);
+    color: var(--ff-text-mid);
+    cursor: pointer;
+  }
+  .ff-dwaves__zooms button:hover:not(:disabled) {
+    border-color: var(--ff-border-hover);
+    background: var(--ff-elev-hi);
+    color: var(--ff-text);
+  }
+  .ff-dwaves__zooms button:focus-visible {
+    outline: 1px solid var(--ff-text-mid);
+    outline-offset: 0;
+  }
+  .ff-dwaves__zooms button:disabled {
+    color: var(--ff-faint);
+    cursor: default;
   }
   .ff-dwaves--a .ff-dwaves__line,
   .ff-dwaves--a .ff-dwaves__overview {

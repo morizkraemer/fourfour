@@ -1,6 +1,8 @@
 <!--
   DeckGridTools.svelte - The grid tools of one deck, in place of its cue tools at the end of its line while they are open.
-  `nudgeMs` turns a click into the nudge step (one pixel of the lane, one sample with Alt).
+  First the main one: "Set 1 at playhead" puts the grid's 1 (the first beat of a bar) where the playhead is. Around it the
+  two small corrections, each a pair of arrows with its name between them: Nudge moves the whole grid a hair, Beat moves
+  the 1 to the beat before or after. `nudgeMs` turns a click into the nudge step (one pixel of the lane, one sample with Alt).
   TRACK BPM is the stored BPM, not the one being played: typed (Enter or leaving the field sets it, Esc takes the typing
   back), halved, doubled or tapped along; the grid is re-spaced from its anchor. Everything is set at once and saved shortly after.
 -->
@@ -78,20 +80,28 @@
 </script>
 
 <div class="ff-tl" role="group" aria-label="Grid of deck {letter}" data-grid-tools>
-  <span class="ff-tl__label">Grid</span>
-  <div class="ff-tl__box" class:ff-tl__box--off={!hasBeats} role="group" aria-label="Beat grid">
-    <button type="button" class="ff-tl__c" title="Shift grid one beat earlier" aria-label="Shift grid one beat earlier"
-      disabled={!hasBeats} onclick={() => deck.shiftByBeat(-1)}>«</button>
-    <button type="button" class="ff-tl__c" title="Nudge grid earlier by one pixel (Alt: 1 sample)" aria-label="Nudge grid earlier"
+  <button
+    type="button"
+    class="ff-dgrid__set"
+    title="Put the grid's 1 at the playhead: the beat grid moves so that the first beat of a bar is exactly where the playhead stands"
+    aria-label="Set downbeat to playhead"
+    disabled={!hasBeats}
+    onclick={() => deck.setDownbeatAtPlayhead()}>Set <b>1</b><span class="ff-dgrid__more">at playhead</span></button>
+  <div class="ff-tl__box ff-dgrid__pair" class:ff-tl__box--off={!hasBeats} role="group" aria-label="Nudge the grid">
+    <button type="button" class="ff-tl__c" title="Nudge the grid earlier by one pixel (Alt: 1 sample)" aria-label="Nudge grid earlier"
       disabled={!hasBeats} onclick={(e) => deck.nudgeLeft(nudgeMs(e.altKey))}>‹</button>
-    <button type="button" class="ff-tl__c ff-tl__c--wide" title="Set the first beat of a bar to the playhead" aria-label="Set downbeat to playhead"
-      disabled={!hasBeats} onclick={() => deck.setDownbeatAtPlayhead()}>Set 1</button>
-    <button type="button" class="ff-tl__c" title="Nudge grid later by one pixel (Alt: 1 sample)" aria-label="Nudge grid later"
+    <span class="ff-dgrid__what" title="Nudge: move the whole grid a little earlier or later">Nudge</span>
+    <button type="button" class="ff-tl__c" title="Nudge the grid later by one pixel (Alt: 1 sample)" aria-label="Nudge grid later"
       disabled={!hasBeats} onclick={(e) => deck.nudgeRight(nudgeMs(e.altKey))}>›</button>
-    <button type="button" class="ff-tl__c" title="Shift grid one beat later" aria-label="Shift grid one beat later"
-      disabled={!hasBeats} onclick={() => deck.shiftByBeat(1)}>»</button>
   </div>
-  <span class="ff-tl__label ff-dgrid__label">Track BPM</span>
+  <div class="ff-tl__box ff-dgrid__pair" class:ff-tl__box--off={!hasBeats} role="group" aria-label="Move the 1 by a beat">
+    <button type="button" class="ff-tl__c" title="Move the 1 one beat earlier" aria-label="Shift grid one beat earlier"
+      disabled={!hasBeats} onclick={() => deck.shiftByBeat(-1)}>‹</button>
+    <span class="ff-dgrid__what" title="Beat: move the 1 to the beat before or after">Beat</span>
+    <button type="button" class="ff-tl__c" title="Move the 1 one beat later" aria-label="Shift grid one beat later"
+      disabled={!hasBeats} onclick={() => deck.shiftByBeat(1)}>›</button>
+  </div>
+  <span class="ff-tl__label ff-dgrid__label"><span class="ff-dgrid__more">Track </span>BPM</span>
   <input
     class="ff-dgrid__bpm"
     class:ff-dgrid__bpm--invalid={typing?.invalid}
@@ -131,8 +141,74 @@
 </div>
 
 <style>
+  /* The main action of the row: brighter than the boxes around it, with the 1 drawn as the grid's own marker. */
+  .ff-dgrid__set {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    padding: 0 var(--ff-space-4) 1px;
+    border: 1px solid var(--ff-text-mid);
+    border-radius: var(--ff-radius-sm);
+    background: var(--ff-elev-hi);
+    color: var(--ff-text);
+    font: 600 var(--ff-type-small) / 1 var(--ff-font);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ff-dgrid__set b {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    margin-top: 1px;
+    border-radius: var(--ff-radius-xs);
+    background: var(--ff-text);
+    color: var(--ff-bg);
+    font: 700 var(--ff-type-label-sm) / 1 var(--ff-font-mono);
+  }
+  .ff-dgrid__set:hover:not(:disabled) {
+    border-color: var(--ff-text);
+    background: #303030;
+  }
+  .ff-dgrid__set:active:not(:disabled) {
+    background: var(--ff-select);
+  }
+  .ff-dgrid__set:focus-visible {
+    outline: 1px solid var(--ff-text);
+    outline-offset: 1px;
+  }
+  .ff-dgrid__set:disabled {
+    border-color: var(--ff-border);
+    background: transparent;
+    color: var(--ff-faint);
+    cursor: default;
+  }
+  .ff-dgrid__set:disabled b {
+    background: var(--ff-faint);
+  }
+  /* A pair of arrows with what they move between them. */
+  .ff-dgrid__pair > * + * {
+    border-left: none;
+  }
+  .ff-dgrid__what {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 1px 1px;
+    color: var(--ff-muted);
+    font: 500 var(--ff-type-label) / 1 var(--ff-font);
+    user-select: none;
+  }
   .ff-dgrid__label {
-    margin-left: var(--ff-space-5);
+    margin-left: var(--ff-space-4);
+  }
+  /* In a narrow window the row keeps every tool and drops the words that the tooltips also say. */
+  @container deck-line (max-width: 860px) {
+    .ff-dgrid__more {
+      display: none;
+    }
   }
   .ff-dgrid__bpm {
     flex: none;
