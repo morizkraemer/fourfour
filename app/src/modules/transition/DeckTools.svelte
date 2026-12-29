@@ -1,6 +1,6 @@
 <!--
   DeckTools.svelte - The tools at the end of a deck's title line: the memory cues are one stepper with the triangle that
-  marks them on the whole track, then quantize and the Grid button. (Hot cues are set beside CUE and play.)
+  marks them on the whole track, then MT and Q as plain words (MT red, Q blue while on) and the Grid button. (Hot cues are set beside CUE and play.)
 -->
 <script lang="ts">
   import './tool-row.css';
@@ -66,12 +66,21 @@
       onclick={() => addMemoryCueAtPlayhead(deck)}>+</button>
   </div>
   <span class="ff-tl__end">
+    <span class="ff-dtools__words">
+    <TextToggle
+      label="MT"
+      tone="red"
+      on={!!track && deck.state.tempo.keyLock}
+      disabled={!track}
+      title="Master Tempo: keep the key when the tempo changes"
+      onToggle={() => deck.setKeyLock(!deck.state.tempo.keyLock)} />
     <TextToggle
       label="Q"
       on={!!track && quantize.on}
       disabled={!track}
       title="Quantize, for both decks: hot cues and CUE snap to the beat grid (hold Alt while dragging a cue to place it freely)"
       onToggle={() => setQuantize(!quantize.on)} />
+    </span>
     <div class="ff-tl__box" class:ff-tl__box--off={!track}>
       <button type="button" class="ff-tl__c ff-tl__c--grid" title="Grid of deck {letter}" disabled={!track} onclick={() => (deck.state.gridOpen = true)}>Grid</button>
     </div>
@@ -79,6 +88,11 @@
 </div>
 
 <style>
+  .ff-dtools__words {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+  }
   /* Wide enough for "10/12": "+" stays where it is whatever the count. */
   .ff-dtools__at {
     display: inline-flex;

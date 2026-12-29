@@ -1,13 +1,13 @@
 <!--
   TransitionPlayer.svelte - The big player: deck A on top, deck B under it (lower and grey while it is empty), the mixer
-  at the right edge. Each deck is a row of its transport and hot cues, its waves with the title line, and its numbers.
+  at the right edge. Each deck is a row of its transport and hot cues, its waves with the title line, and the column of its numbers.
 -->
 <script lang="ts">
   import DeckSide from './transition/DeckSide.svelte';
   import DeckWaves from './transition/DeckWaves.svelte';
   import DeckStats from './transition/DeckStats.svelte';
   import MixerRail from './transition/MixerRail.svelte';
-  import { ROW_A, ZOOM_DEFAULT_MS, cueBlockWidth, rowB, shownBlock, sideWidth, type ShownBlock } from './transition/layout.ts';
+  import { ROW_A, STATS_PX, ZOOM_DEFAULT_MS, cueBlockWidth, rowB, shownBlock, sideWidth, type ShownBlock } from './transition/layout.ts';
   import { hotCues } from '../lib/cues.ts';
   import { cuesOf } from '../stores/cues.svelte.ts';
   import { decks, mixer, type DeckId } from '../stores/decks.svelte.ts';
@@ -39,7 +39,7 @@
   const dropsOn = (id: DeckId) => dnd.kind === 'tracks' && dnd.dropDeck === id;
 </script>
 
-<div class="ff-tp" role="group" aria-label="Big player" style:grid-template-rows="{ROW_A}px {heightB}px" style:--side="{sideWidth(block)}px">
+<div class="ff-tp" role="group" aria-label="Big player" style:grid-template-rows="{ROW_A}px {heightB}px" style:--side="{sideWidth(block)}px" style:--stats="{STATS_PX}px">
   {#each [decks.a, decks.b] as deck (deck.state.id)}
     {@const id = deck.state.id}
     {@const over = dropsOn(id)}
@@ -63,7 +63,7 @@
     position: relative;
     grid-column: 1;
     display: grid;
-    grid-template-columns: var(--side) minmax(0, 1fr) 196px;
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--stats);
     min-width: 0;
     min-height: 0;
   }

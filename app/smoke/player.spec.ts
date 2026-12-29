@@ -106,7 +106,7 @@ test('with nothing loaded the player keeps its controls, greyed out, and nothing
   await page.locator('.ff-player-compact__expand-btn').click();
   await expect(page.locator('.ff-tp')).toBeVisible();
   const big = deckOf(page, 'a');
-  for (const name of ['Cue deck A', 'Play deck A', 'Add hot cue', 'Add memory cue', 'Grid']) await expect(big.getByRole('button', { name, exact: true })).toBeDisabled();
+  for (const name of ['Cue deck A', 'Play deck A', 'Add memory cue', 'Grid']) await expect(big.getByRole('button', { name, exact: true })).toBeDisabled();
   await expect(big.getByRole('button', { name: 'MT', exact: true })).toBeDisabled();
   await expect(big.getByRole('button', { name: 'Q', exact: true })).toBeDisabled();
   await expect(big.locator('[role="group"][aria-label="BPM"]')).toBeVisible();
@@ -120,7 +120,6 @@ test('with nothing loaded the player keeps its controls, greyed out, and nothing
     q: await big.getByRole('button', { name: 'Q', exact: true }).boundingBox(),
     bpm: await big.locator('[role="group"][aria-label="BPM"]').boundingBox(),
     key: await big.locator('[role="group"][aria-label="Key"]').boundingBox(),
-    time: await big.locator('.ff-dstats__time').boundingBox(),
     wave: await big.locator('[data-wave="zoom"]').boundingBox(),
   });
   const emptyBig = await boxes();

@@ -6,8 +6,8 @@ type Id = 'a' | 'b';
 
 const track = (n: number) => `Smoke Track ${String(n).padStart(2, '0')}`;
 const RED = 'rgb(248, 113, 113)';
-/** Width left of the waves: only the slim "+", one column, a full column of four with the slim "+", two columns. */
-const SIDE = [91, 134, 159, 202];
+/** Width left of the waves: no hot cue block, one column, a full column of four with the slim "+", two columns. */
+const SIDE = [63, 134, 159, 202];
 
 const pads = (page: Page, id: Id) => deckOf(page, id).locator('[data-pad]');
 const padLetters = (page: Page, id: Id) => pads(page, id).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.pad));
@@ -89,7 +89,7 @@ test('MT and Q are plain words: grey when off, MT red and Q blue when on, in the
   await page.keyboard.press('Tab');
   await check(deckOf(page, 'a'));
   const mt = await box(page, 'a', 'button:text-is("MT")');
-  const master = (await deckOf(page, 'a').getByRole('button', { name: 'MASTER', exact: true }).boundingBox())!;
+  const master = (await deckOf(page, 'a').getByRole('button', { name: 'Master', exact: true }).boundingBox())!;
   expect(mt.width * mt.height, 'MT is the small one').toBeLessThan((master.width * master.height) / 2);
 });
 
@@ -272,7 +272,7 @@ test('big player keys: plain for the Master deck, Shift for the other one; the t
     addB: 'Hot cue A: set it at the playhead (Shift+N)',
     cueB: 'Cue deck B, hold to preview (K, Shift+C)',
   });
-  await deckOf(page, 'b').getByRole('button', { name: 'MASTER', exact: true }).click();
+  await deckOf(page, 'b').getByRole('button', { name: 'Master', exact: true }).click();
   await expect(play(page, 'b')).toHaveAttribute('title', 'Pause deck B (L, Space)');
   await expect(play(page, 'a')).toHaveAttribute('title', 'Play deck A (S, Shift+Space)');
   await page.keyboard.press('Shift+4');
@@ -318,19 +318,16 @@ test('beside the small strip the digits stay favourites and Shift+digit the hot 
   await expect(row('deck.master.hot2').getByRole('button').last()).toHaveText('Shift+F');
 });
 
-test('"+" for a hot cue stands with the hot cues: slim and alone without any, then the next cell, gone at eight', async ({ smoke: { page } }) => {
+test('"+" for a hot cue stands with the hot cues: none on a deck without any, then the next cell, gone at eight', async ({ smoke: { page } }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openWith(page);
-  await expect(deckOf(page, 'a').locator('[data-cue-tools]').getByRole('button', { name: 'Add hot cue' })).toHaveCount(0);
-  expect(await wavesLeft(page, 'a')).toBe(SIDE[0]);
-  expect(await wavesLeft(page, 'b')).toBe(SIDE[0]);
   for (const id of ['a', 'b'] as const) {
-    const add = (await addCue(page, id).boundingBox())!;
-    const cue = await box(page, id, '.ff-dside__cue');
-    expect({ width: add.width, height: add.height, top: add.y - cue.y }).toEqual({ width: 20, height: 21, top: 0 });
-    expect(add.x).toBe(cue.x + cue.width + 8);
+    await expect(deckOf(page, id).getByRole('button', { name: 'Add hot cue' })).toHaveCount(0);
+    expect(await wavesLeft(page, id), 'the waves start right after CUE and play').toBe(SIDE[0]);
   }
-  for (let count = 1; count <= 8; count++) {
+  await page.keyboard.press('n');
+  await expect(pads(page, 'a')).toHaveCount(1);
+  for (let count = 2; count <= 8; count++) {
     const where = (await addCue(page, 'a').boundingBox())!;
     await addCue(page, 'a').click();
     await expect(pads(page, 'a')).toHaveCount(count);
@@ -345,9 +342,7 @@ test('"+" for a hot cue stands with the hot cues: slim and alone without any, th
     expect(add.x - first.x).toBe(count >= 4 ? 68 : 0);
     expect(add.y - (await box(page, 'a', '.ff-dside__cue')).y).toBe((count % 4) * 26);
     expect(await wavesLeft(page, 'a')).toBe(SIDE[count < 4 ? 1 : count === 4 ? 2 : 3]);
-    // Deck B has no hot cue: its "+" fills the room deck A made, so nothing looks left over.
-    const other = (await addCue(page, 'b').boundingBox())!;
-    expect(other.width).toBe(count < 4 ? 63 : count === 4 ? 88 : 131);
+    await expect(addCue(page, 'b'), 'deck B has no hot cue, so no "+" either').toHaveCount(0);
     await expect(deckOf(page, 'b').getByText('No hotcues')).toHaveCount(0);
   }
   await expect(addCue(page, 'a')).toHaveCount(0);
@@ -399,7 +394,7 @@ test('zoom is per deck: the wheel zooms the lane under the pointer, the zoom com
   await command('Zoom waveform out');
   await expect.poll(() => viewportWidth(page, 'a')).toBeGreaterThan(before.a);
   expect(await viewportWidth(page, 'b')).toBe(wide);
-  await deckOf(page, 'b').getByRole('button', { name: 'MASTER', exact: true }).click();
+  await deckOf(page, 'b').getByRole('button', { name: 'Master', exact: true }).click();
   await command('Zoom waveform out');
   await expect.poll(() => viewportWidth(page, 'b')).toBeGreaterThan(wide);
 });
@@ -491,7 +486,7 @@ test('small strip: the deck letter is a button that shows the other deck by maki
   expect(await played(), 'both decks play at the tempo they had').toEqual(bpm);
 });
 
-test('the title line starts with the letter and the title; hotswap stands with the tools at its end, also on the empty deck B', async ({ smoke: { page } }) => {
+test('the title line starts with the letter, hotswap directly right of it, then the title, also on the empty deck B', async ({ smoke: { page } }) => {
   await loadByDoubleClick(page, track(3));
   await page.keyboard.press('Tab');
   for (const id of ['a', 'b'] as const) {
@@ -500,18 +495,173 @@ test('the title line starts with the letter and the title; hotswap stands with t
     const title = await box(page, id, '.ff-dtitle__name');
     const swap = (await hotswap(page, id).boundingBox())!;
     expect(letter.x - line.x).toBeLessThanOrEqual(12);
-    expect(title.x - (letter.x + letter.width)).toBeLessThanOrEqual(16);
-    expect(swap.x).toBeGreaterThan(title.x + title.width);
-    expect(swap.x, 'in the right half of the line').toBeGreaterThan(line.x + line.width / 2);
+    expect(swap.x - (letter.x + letter.width), 'hotswap follows the letter').toBeGreaterThanOrEqual(0);
+    expect(swap.x - (letter.x + letter.width)).toBeLessThanOrEqual(8);
+    expect(title.x - (swap.x + swap.width), 'the title follows hotswap').toBeGreaterThanOrEqual(0);
+    expect(title.x - (swap.x + swap.width)).toBeLessThanOrEqual(10);
   }
-  const tools = await box(page, 'a', '[data-cue-tools]');
-  const swapA = (await hotswap(page, 'a').boundingBox())!;
-  expect(tools.x - (swapA.x + swapA.width)).toBeLessThanOrEqual(8);
-  const lineB = await box(page, 'b', '.ff-dwaves__line');
-  const swapB = (await hotswap(page, 'b').boundingBox())!;
-  expect(lineB.x + lineB.width - (swapB.x + swapB.width)).toBeLessThanOrEqual(12);
   await hotswap(page, 'b').click();
   await expect(hotswap(page, 'b')).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.move(700, 300);
   await expect.poll(() => hotswap(page, 'b').evaluate((el) => getComputedStyle(el).backgroundColor), 'white while on').toBe('rgb(237, 237, 237)');
+});
+
+test('the numbers are one column of four cells like the hot cues: BPM, key, MSTR, SYNC; the empty deck B has MSTR and SYNC only', async ({ smoke: { page } }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loadByDoubleClick(page, track(3));
+  await page.keyboard.press('Tab');
+  const stats = await box(page, 'a', '.ff-dstats');
+  expect(stats.width).toBe(79);
+  const cells = [
+    await box(page, 'a', '[role="group"][aria-label="BPM"]'),
+    await box(page, 'a', '[role="group"][aria-label="Key"]'),
+    (await deckOf(page, 'a').getByRole('button', { name: 'Master', exact: true }).boundingBox())!,
+    (await deckOf(page, 'a').getByRole('button', { name: 'Sync', exact: true }).boundingBox())!,
+  ];
+  cells.forEach((cell, i) => expect({ x: cell.x - stats.x, y: cell.y - stats.y, width: cell.width, height: cell.height }).toEqual({ x: 8, y: 8 + i * 26, width: 63, height: 21 }));
+  await expect(deckOf(page, 'a').getByRole('button', { name: 'Master', exact: true })).toHaveText('MSTR');
+  await expect(deckOf(page, 'a').getByRole('button', { name: 'Sync', exact: true })).toHaveText('SYNC');
+  // The widest number and its two arrows fit: nothing is cut and they do not touch.
+  const bpm = deckField(page, 'a', 'BPM');
+  await expect(bpm).toHaveAttribute('aria-valuetext', /^\d{3}\.\d\d$/);
+  const fit = await bpm.evaluate((el) => {
+    const text = el.querySelector('.ff-tfield__text')!.getBoundingClientRect();
+    const grip = el.querySelector('.ff-tfield__grip')!.getBoundingClientRect();
+    const field = el.getBoundingClientRect();
+    return { textLeft: text.left - field.left, gap: grip.left - text.right, gripRight: field.right - grip.right, cut: el.scrollWidth > el.clientWidth };
+  });
+  expect(fit.textLeft).toBeGreaterThanOrEqual(2);
+  expect(fit.gap).toBeGreaterThanOrEqual(1);
+  expect(fit.gripRight).toBeGreaterThanOrEqual(2);
+  expect(fit.cut).toBe(false);
+
+  const low = await box(page, 'b', '.ff-dstats');
+  expect({ width: low.width, height: low.height }).toEqual({ width: 79, height: 76 });
+  await expect(deckOf(page, 'b').locator('[role="group"][aria-label="BPM"], [role="group"][aria-label="Key"]')).toHaveCount(0);
+  for (const [name, part] of [['Master', '.ff-dside__cue'], ['Sync', '.ff-dside__play']] as const) {
+    const button = deckOf(page, 'b').getByRole('button', { name, exact: true });
+    await expect(button).toBeDisabled();
+    const [at, oval] = [(await button.boundingBox())!, await box(page, 'b', part)];
+    expect({ y: at.y, height: at.height, width: at.width }).toEqual({ y: oval.y, height: oval.height, width: 63 });
+  }
+});
+
+test('MT stands beside Q in the title line and makes way for the grid tools', async ({ smoke: { page } }) => {
+  await openWith(page);
+  for (const id of ['a', 'b'] as const) {
+    const tools = deckOf(page, id).locator('[data-cue-tools]');
+    const [mt, q] = [(await tools.getByRole('button', { name: 'MT', exact: true }).boundingBox())!, (await tools.getByRole('button', { name: 'Q', exact: true }).boundingBox())!];
+    expect(q.x - (mt.x + mt.width)).toBeGreaterThanOrEqual(0);
+    expect(q.x - (mt.x + mt.width)).toBeLessThanOrEqual(4);
+    await expect(deckOf(page, id).locator('.ff-dstats').getByRole('button', { name: 'MT', exact: true })).toHaveCount(0);
+  }
+  await deckOf(page, 'a').getByRole('button', { name: 'Grid', exact: true }).click();
+  await expect(deckOf(page, 'a').getByRole('button', { name: 'MT', exact: true })).toHaveCount(0);
+  await expect(deckOf(page, 'a').getByRole('button', { name: 'Q', exact: true })).toHaveCount(0);
+  await expect(deckOf(page, 'b').getByRole('button', { name: 'MT', exact: true })).toBeVisible();
+});
+
+test('time and length lie over the top right of each zoom lane, let clicks through and do not repaint the wave; none on the empty deck B', async ({ smoke: { page } }) => {
+  await loadByDoubleClick(page, track(3));
+  await page.keyboard.press('Tab');
+  await expect(deckOf(page, 'b').locator('[data-deck-time]')).toHaveCount(0);
+  await expect(deckOf(page, 'a').locator('.ff-dstats')).not.toContainText(':');
+  const lane = await box(page, 'a', '[data-wave="zoom"]');
+  const time = await box(page, 'a', '[data-deck-time]');
+  expect({ top: time.y - lane.y, right: lane.x + lane.width - (time.x + time.width) }).toEqual({ top: 0, right: 0 });
+  await expect(deckOf(page, 'a').locator('[data-deck-time]')).toHaveText(/^\d+:\d\d\.\d\/ \d+:\d\d$/);
+  const look = await deckOf(page, 'a').locator('[data-deck-time]').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { events: style.pointerEvents, border: style.borderTopWidth + style.borderLeftWidth, background: style.backgroundColor };
+  });
+  expect(look.events).toBe('none');
+  expect(look.border).toBe('0px0px');
+  expect(look.background).toMatch(/^rgba\(.*, 0\.\d+\)$/);
+  const zooms = await box(page, 'a', '.ff-dwaves__zooms');
+  expect(time.x, 'far from the zoom buttons').toBeGreaterThan(zooms.x + zooms.width + 100);
+
+  // Paused, the wave stands still: the time may change by a seek on the overview, the lane's canvas is not drawn again for the text.
+  await page.keyboard.press('Space');
+  await expect(play(page, 'a')).toHaveAttribute('aria-label', 'Play deck A');
+  await page.waitForTimeout(300);
+  const draws = await deckOf(page, 'a').locator('[data-wave="zoom"]').evaluate(async (el) => {
+    let count = 0;
+    for (const canvas of el.querySelectorAll('canvas')) {
+      const context = canvas.getContext('2d') as any;
+      if (!context) continue;
+      for (const method of ['drawImage', 'fillRect', 'clearRect', 'putImageData']) {
+        const real = context[method];
+        context[method] = function (...args: unknown[]) {
+          count += 1;
+          return real.apply(this, args);
+        };
+      }
+    }
+    const text = el.querySelector('[data-deck-time] small')!;
+    const before = text.textContent;
+    text.textContent = before === '.3' ? '.4' : '.3';
+    await new Promise((done) => setTimeout(done, 400));
+    text.textContent = before;
+    return count;
+  });
+  expect(draws, 'a change of the text draws nothing on the wave').toBe(0);
+
+  // A click through the overlay seeks: the pointer reaches the wave under it.
+  const before = await deckOf(page, 'a').locator('[data-deck-time] b').textContent();
+  await page.mouse.click(time.x + time.width / 2, time.y + time.height / 2);
+  await expect.poll(() => deckOf(page, 'a').locator('[data-deck-time] b').textContent()).not.toBe(before);
+});
+
+test('a right-click on a zoom lane sets a hot cue or a memory cue at that place, on the grid with Q on; a hot cue flag keeps its own', async ({ smoke }) => {
+  const { page } = smoke;
+  await openWith(page);
+  await holdStill(page);
+  const savedCues = async (trackId: number) => ((await smoke.invokes('set_cues')) as any[]).filter((call) => call.trackId === trackId).at(-1)?.cues as any[] | undefined;
+  // 5 s across the lane with the playhead in its middle: 70% of the width is 1 s later, 30% 1 s earlier.
+  let lane = await box(page, 'a', '[data-wave="zoom"]');
+  const menu = page.locator('.ff-menu');
+  const at = { x: lane.x + lane.width * 0.7, y: lane.y + lane.height / 2 };
+
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await expect(menu).toBeVisible();
+  const items = menu.locator('.ff-menu__item');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText('Set hotcue A here');
+  await expect(items.nth(0)).toContainText('1');
+  await expect(items.nth(1)).toHaveText('Set memory cue here');
+  await items.nth(0).click();
+  await expect(menu).toBeHidden();
+  await expect(pads(page, 'a')).toHaveCount(1);
+  expect(await padLetters(page, 'a')).toEqual(['A']);
+  const playhead = await deckOf(page, 'a').locator('[data-deck-time]').evaluate((el) => {
+    const [, m, s, t] = el.textContent!.match(/^(\d+):(\d\d)\.(\d)/)!;
+    return (Number(m) * 60 + Number(s)) * 1000 + Number(t) * 100;
+  });
+  const saved = async (isIt: (cue: any) => boolean) => ((await savedCues(3)) ?? []).find(isIt)?.time_ms as number | undefined;
+  await expect.poll(() => saved((cue) => cue.hot_cue_number === 1)).toBeGreaterThan(0);
+  const hot = (await saved((cue) => cue.hot_cue_number === 1))!;
+
+  // With Q off the memory cue lands under the pointer, not on a beat; with Q on the hot cue did.
+  await deckOf(page, 'a').getByRole('button', { name: 'Q', exact: true }).click();
+  // The first hot cue made room for its block: the lane is narrower now.
+  lane = await box(page, 'a', '[data-wave="zoom"]');
+  await page.mouse.click(lane.x + lane.width * 0.3, at.y, { button: 'right' });
+  await expect(items.nth(0)).toContainText('Set hotcue B here');
+  await items.nth(1).click();
+  await expect(deckOf(page, 'a').locator('[data-memory-count="1"]')).toBeVisible();
+  await expect.poll(() => saved((cue) => cue.hot_cue_number !== 1)).toBeGreaterThan(0);
+  const memory = (await saved((cue) => cue.hot_cue_number !== 1))!;
+  expect(Math.abs(memory - (playhead - 1000)), `memory cue at ${memory}, playhead ${playhead}`).toBeLessThan(150);
+  // The hot cue went to the beat nearest to 1 s after the playhead.
+  expect(Math.abs(hot - (playhead + 1000))).toBeLessThan(400);
+
+  // On the flag of the hot cue no menu opens; beside it one does, and Escape closes it.
+  // The flag is where the lane itself draws it, so this also holds the menu's place against the wave's.
+  const flagX = lane.x + lane.width * (0.5 + (hot - playhead) / 5000) + 4;
+  await page.mouse.click(flagX, lane.y + 5, { button: 'right' });
+  await expect(menu).toBeHidden();
+  await page.mouse.click(flagX + 60, lane.y + 5, { button: 'right' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
 });

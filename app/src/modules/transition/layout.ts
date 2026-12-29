@@ -16,23 +16,26 @@ const EDGE_PX = 8;
 const BUTTON_PX = 47;
 const CUE_COLUMN_PX = 63;
 const CUE_GAP_PX = 5;
-/** The slim "+": alone without a hot cue, and beside a full column of four. */
+/** The slim "+" beside a full column of four. */
 export const ADD_PX = 20;
 /** Two columns of hot cues, or one over that width, where the names fit. */
 export const WIDE_BLOCK_PX = 2 * CUE_COLUMN_PX + CUE_GAP_PX;
 
 /**
- * Width of the hot cue block for so many hot cues: only the slim "+" without any; one column up to four, with "+" as
- * its next cell and, once the four are set, slim beside it; two columns from the fifth on.
+ * Width of the hot cue block for so many hot cues: nothing without any; one column up to four, with "+" as its next
+ * cell and, once the four are set, slim beside it; two columns from the fifth on.
  */
 export const cueBlockWidth = (hotCues: number): number => {
-  if (hotCues === 0) return ADD_PX;
+  if (hotCues === 0) return 0;
   if (hotCues < CUE_ROWS) return CUE_COLUMN_PX;
   return hotCues === CUE_ROWS ? CUE_COLUMN_PX + CUE_GAP_PX + ADD_PX : WIDE_BLOCK_PX;
 };
 
-/** What stands left of the waves: CUE over play, then the hot cue block, with the same edge around each. */
-export const sideWidth = (block: number): number => EDGE_PX + BUTTON_PX + EDGE_PX + block + EDGE_PX;
+/** What stands left of the waves: CUE over play, then the hot cue block if there is one, with the same edge around each. */
+export const sideWidth = (block: number): number => EDGE_PX + BUTTON_PX + EDGE_PX + (block ? block + EDGE_PX : 0);
+
+/** The numbers right of the waves: one column of cells as wide as a column of hot cues. */
+export const STATS_PX = EDGE_PX + CUE_COLUMN_PX + EDGE_PX;
 
 /** What the block showed last: its width, what the cues needed then, and for which tracks. */
 export interface ShownBlock {

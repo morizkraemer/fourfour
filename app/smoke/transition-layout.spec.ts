@@ -9,7 +9,7 @@ const SHOTS = process.env.SHOTS_DIR;
 /** Longer than the 120 ms a hotswap pick settles. */
 const SETTLED_MS = 400;
 /** Width left of the waves: only the slim "+", one column, a full column of four with the slim "+", two columns. */
-const SIDE = [91, 134, 159, 202];
+const SIDE = [63, 134, 159, 202];
 type Level = 0 | 1 | 2 | 3;
 
 const pads = (page: Page, id: Id) => deckOf(page, id).locator('[data-pad]');
@@ -69,14 +69,15 @@ for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 2], [3, 4, 2], [
         }),
       );
       // Up to four stand in one column over the width there is, four leave 25 px of it to the slim "+".
-      const wide = count > 4 ? 63 : [20, 63, 88, 131][columns] - (count === 4 ? 25 : 0);
+      const wide = count > 4 ? 63 : [0, 63, 88, 131][columns] - (count === 4 ? 25 : 0);
       expect(cells.every((cell) => cell.width === wide && cell.height === 21), JSON.stringify(cells)).toBe(true);
       expect(new Set(cells.map((cell) => cell.x)).size).toBe(count === 0 ? 0 : count > 4 ? 2 : 1);
       for (const cell of cells) expect(cell.y, `${cell.letter} stands in its row`).toBe(cells['ABCDEFGH'.indexOf(cell.letter) % 4].y);
       const deck = (await deckOf(page, id).boundingBox())!;
       if (count) expect(cells[0].y - deck.y).toBe(8);
       await expect(deckOf(page, id).getByText('No hotcues')).toHaveCount(0);
-      if (count === 8) await expect(addCue(page, id)).toHaveCount(0);
+      // A deck without a hot cue has no "+".
+      if (count === 8 || count === 0) await expect(addCue(page, id)).toHaveCount(0);
       else await expect(addCue(page, id)).toBeEnabled();
     }
     await expect(deckOf(page, 'b').getByText('Drop', { exact: true })).toHaveCount(columns === 3 && onB === 3 ? 1 : 0);
@@ -129,7 +130,7 @@ const watchWaves = (page: Page) =>
       const [a, b] = decks.map((deck) => deck.querySelector('.ff-dwaves')!.getBoundingClientRect().left);
       const last = seen.lefts.at(-1);
       if (last?.[0] !== a || last?.[1] !== b) seen.lefts.push([a, b]);
-      const time = decks[0].querySelector('.ff-dstats__cur')!.textContent!;
+      const time = decks[0].querySelector('.ff-dwaves__time b')!.textContent!;
       if (seen.times.at(-1) !== time) seen.times.push(time);
       requestAnimationFrame(loop);
     };
@@ -160,7 +161,8 @@ for (const [border, before] of [['0 to 1', 0], ['3 to 4', 3]] as const) {
       const to = act === 'set' ? narrow + 1 : narrow;
       await watchWaves(page);
       await page.waitForTimeout(200);
-      if (act === 'set') await addCue(page, 'a').click();
+      // The first hot cue has no "+" to click: its key sets it.
+      if (act === 'set') await (before ? addCue(page, 'a').click() : page.keyboard.press('n'));
       else await pads(page, 'a').last().click({ modifiers: ['Alt'] });
       await page.waitForTimeout(500);
       const { lefts, resized, times } = await stopWatching(page);

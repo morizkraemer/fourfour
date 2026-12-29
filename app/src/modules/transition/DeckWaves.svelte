@@ -2,23 +2,28 @@
   DeckWaves.svelte - The waves of one deck: its line (who it is and its tools), the whole track, and the running zoom lane
   with the playhead in its centre. Deck B is mirrored, so the two lanes touch. A lane shows `visibleMs` of wall-clock time
   at its deck's tempo; each deck has its own zoom (wheel or pinch over its lane, or the two small buttons at its left edge).
+  The deck's time and length lie over the lane's top right corner; a right-click on the lane sets a cue where it points.
   An empty deck's lane continues the other deck's grid at that deck's zoom.
 -->
 <script lang="ts">
-  import { Icon, WaveformView } from '$ds';
-  import DeckHotswap from './DeckHotswap.svelte';
+  import { ContextMenu, Icon, WaveformView } from '$ds';
+  import { nativeListener } from '$ds/components/nativeListener.js';
   import DeckTitle from './DeckTitle.svelte';
   import DeckTools from './DeckTools.svelte';
   import DeckGridTools from './DeckGridTools.svelte';
   import { decks, type Deck } from '../../stores/decks.svelte.ts';
   import { cuesOf } from '../../stores/cues.svelte.ts';
-  import { moveHotCue } from '../../stores/cue-actions.ts';
+  import { addHotCueAt, addMemoryCueAt, moveHotCue } from '../../stores/cue-actions.ts';
   import { isTrackAnalyzing } from '../../stores/library.svelte.ts';
   import { progressiveDetail } from '../../stores/progressive-detail.svelte.ts';
   import { quantize } from '../../stores/quantize.svelte.ts';
   import { waveSliderProps } from '../../stores/wave-seek.ts';
   import { loadZoomDetail } from '../../stores/zoom-detail.ts';
-  import { cueMarkers } from '../../lib/cues.ts';
+  import { cueMarkers, firstFreeSlot, slotLetter } from '../../lib/cues.ts';
+  import { formatClock } from '../../lib/waveSeek.ts';
+  import { shortcuts } from '../../shortcuts/index.ts';
+  import { formatBinding } from '../../shortcuts/keybinding.ts';
+  import { deckAction } from './key-hint.ts';
   import { gridNudgeMs } from '../../lib/beatGrid.ts';
   import { nearestGridStepMs } from '../../lib/quantize.ts';
   import { getWaveformWindow } from '../../services/tauri.svelte.ts';
@@ -72,13 +77,63 @@
   const moveCue = (key: string, ms: number) => {
     if (trackId !== null) moveHotCue(trackId, key, ms);
   };
+  /** The time on the zoomed wave, as text: it changes ten times a second at most and never touches the wave itself. */
+  let clock = $derived.by(() => {
+    if (!track) return null;
+    const lengthMs = track.durationMs || track.totalSeconds * 1000;
+    const ms = deck.state.progress * lengthMs;
+    return { now: formatClock(ms), tenth: Math.floor(ms / 100) % 10, total: formatClock(lengthMs) };
+  });
+
+  /** A hot cue flag at the top of the zoom lane: 12px wide and high, with 4px to grab it by. */
+  const FLAG_PX = 12;
+  const FLAG_GRAB_PX = 4;
+
+  let menu = $state({ open: false, x: 0, y: 0, ms: 0 });
+  let freeSlot = $derived(firstFreeSlot(cuesOf(trackId)));
+  let menuItems = $derived.by(() => {
+    const slot = freeSlot;
+    const key = slot === null ? null : shortcuts.bindingOf(deckAction(id, `deck.master.hot${slot}`, `deck.other.hot${slot}`));
+    return [
+      {
+        label: slot === null ? 'All hotcues are set' : `Set hotcue ${slotLetter(slot)} here`,
+        shortcut: key ? formatBinding(key) : undefined,
+        disabled: slot === null,
+        onClick: (): void => {
+          addHotCueAt(menu.ms, slot, deck);
+        },
+      },
+      { label: 'Set memory cue here', onClick: (): void => addMemoryCueAt(menu.ms, deck) },
+    ];
+  });
+
+  /** Right-click on the zoomed wave: set a cue where the pointer is. A hot cue flag and the zoom buttons are left alone. */
+  function openMenu(event: MouseEvent) {
+    const target = event.target as Element;
+    if (!track || !durationMs || target.closest('.ff-dwaves__zooms')) return;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const x = event.clientX - rect.left;
+    const spanMs = visibleMs * rate;
+    const startMs = deck.currentPositionMs() - spanMs / 2;
+    const onFlag =
+      event.clientY - rect.top <= FLAG_PX + FLAG_GRAB_PX &&
+      markers.some((marker) => {
+        if (!marker.padded) return false;
+        const flagX = ((marker.position * durationMs - startMs) / spanMs) * rect.width;
+        return x >= flagX - FLAG_GRAB_PX && x <= flagX + FLAG_PX + FLAG_GRAB_PX;
+      });
+    if (onFlag) return;
+    event.preventDefault();
+    menu = { open: true, x: event.clientX, y: event.clientY, ms: Math.max(0, Math.min(durationMs, startMs + (x / rect.width) * spanMs)) };
+  }
+
   const nudgeMs = (fine: boolean) => gridNudgeMs(lane?.msPerPixel() ?? 0, fine, lane?.msPerSample());
 </script>
 
 {#snippet line()}
   <div class="ff-dwaves__line">
     <DeckTitle {deck} {over} />
-    <DeckHotswap {deck} />
     {#if low}{:else if track && deck.state.gridOpen}<DeckGridTools {deck} {nudgeMs} />{:else}<DeckTools {deck} />{/if}
   </div>
 {/snippet}
@@ -107,7 +162,7 @@
 {/snippet}
 
 {#snippet zoom()}
-  <div class="ff-dwaves__zoom" data-wave="zoom">
+  <div class="ff-dwaves__zoom" data-wave="zoom" {@attach nativeListener('contextmenu', openMenu)}>
     <WaveformView
       bind:this={lane}
       mode="expanded"
@@ -139,6 +194,9 @@
         <button type="button" title="Zoom out" aria-label="Zoom out" disabled={visibleMs >= ZOOM_MAX_MS} onclick={zoomOut}><Icon name="minus" size={9} /></button>
       </div>
     {/if}
+    {#if clock}
+      <div class="ff-dwaves__time" data-deck-time><b>{clock.now}<small>.{clock.tenth}</small></b><span>/ {clock.total}</span></div>
+    {/if}
   </div>
 {/snippet}
 
@@ -155,6 +213,7 @@
   </div>
   {#if id === 'b'}{@render line()}{/if}
 </div>
+<ContextMenu open={menu.open} x={menu.x} y={menu.y} items={menuItems} onClose={() => (menu = { ...menu, open: false })} />
 
 <style>
   .ff-dwaves {
@@ -271,6 +330,38 @@
   .ff-dwaves__zooms button:disabled {
     color: var(--ff-faint);
     cursor: default;
+  }
+  /* Time and length at the top right of the lane, on its own layer: what runs under it is dimmed, clicks go through. */
+  .ff-dwaves__time {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 4;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    padding: 3px 6px 4px;
+    border-bottom-left-radius: var(--ff-radius-sm);
+    background: rgba(10, 10, 10, 0.84);
+    color: var(--ff-muted);
+    font-family: var(--ff-font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+    will-change: transform;
+    contain: layout paint;
+  }
+  .ff-dwaves__time b {
+    color: var(--ff-text);
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .ff-dwaves__time small {
+    color: var(--ff-muted);
+    font-size: 10px;
   }
   .ff-dwaves--a .ff-dwaves__line,
   .ff-dwaves--a .ff-dwaves__overview {

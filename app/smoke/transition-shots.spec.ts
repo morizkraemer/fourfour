@@ -39,8 +39,11 @@ test('every state of the mockup', async ({ smoke: { page } }) => {
 
   await page.keyboard.press('Tab');
   await expect(page.locator('.ff-tp')).toBeVisible();
-  const side = deckOf(page, 'a').getByRole('button', { name: 'Add hot cue' });
-  while ((await deckOf(page, 'a').locator('[data-pad]').count()) < 5) await side.click();
+  // The first hot cue has no "+" yet: its key sets it.
+  for (let set = 1; set <= 5; set++) {
+    await page.keyboard.press('n');
+    await expect(deckOf(page, 'a').locator('[data-pad]')).toHaveCount(set);
+  }
   await shot(page, '2-b-empty');
   await shot(page, '2-b-empty-1280', small);
 
@@ -107,6 +110,31 @@ for (const scale of [1, 2]) {
         await player(page, `${scale}x-cues-${onA}-${onB}-a-playing-b-paused`);
       });
     }
+
+    test('the time over a cue flag and a bar number, the menu of the wave', async ({ smoke: { page } }) => {
+      await storeCues(page, 3, 3);
+      await storeCues(page, 5, 0);
+      await loadByDoubleClick(page, A);
+      await page.keyboard.press('Tab');
+      await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+      await rowByTitle(page, B).dblclick();
+      await expect(deckOf(page, 'b').locator('.ff-dtitle__name')).toHaveText(B);
+      await deckOf(page, 'b').getByRole('button', { name: /^Hotswap/ }).click();
+      await page.keyboard.press('Space');
+      await page.keyboard.press('Shift+Space');
+      await expect(deckOf(page, 'a').getByRole('button', { name: 'Play deck A' })).toBeVisible();
+      const overview = (await deckOf(page, 'a').locator('[data-wave="overview"]').boundingBox())!;
+      await page.mouse.click(overview.x + overview.width * 0.4, overview.y + overview.height / 2);
+      for (let step = 0; step < 2; step++) await deckOf(page, 'a').getByRole('button', { name: 'Zoom out' }).click();
+      const lane = (await deckOf(page, 'a').locator('[data-wave="zoom"]').boundingBox())!;
+      await page.mouse.click(lane.x + lane.width - 70, lane.y + lane.height / 2, { button: 'right' });
+      await page.locator('.ff-menu__item').first().click();
+      await page.mouse.move(700, 300);
+      await player(page, `${scale}x-time-over-flag`);
+      await page.mouse.click(lane.x + lane.width * 0.6, lane.y + 20, { button: 'right' });
+      await expect(page.locator('.ff-menu')).toBeVisible();
+      await player(page, `${scale}x-wave-menu`);
+    });
 
     test('grid tools, zoom buttons, key picker, narrow window', async ({ smoke: { page } }) => {
       await storeCues(page, 3, 3);

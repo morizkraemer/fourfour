@@ -126,7 +126,7 @@ test('a hot cue of deck B is moved by dragging its flag, and its memory cues ste
 test('the hot cue keys, and M work on the Master deck', async ({ smoke }) => {
   const { page } = smoke;
   await openWithBothPaused(page);
-  await deckOf(page, 'b').getByRole('button', { name: 'MASTER', exact: true }).click();
+  await deckOf(page, 'b').getByRole('button', { name: 'Master', exact: true }).click();
   const [onA, onB] = [await pads(page, 'a').count(), await pads(page, 'b').count()];
   await page.keyboard.press('n');
   await expect(pads(page, 'b')).toHaveCount(onB + 1);

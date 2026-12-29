@@ -1,7 +1,7 @@
 <!--
   DeckSide.svelte - Left of a deck's waves: round CUE over round play, then the block of its hot cues and the "+" that
-  sets the next one. The block is as wide as the deck with more hot cues needs it (`block`), without any only the slim
-  "+" is left. 8px around and 5px between: a button is as high as two hot cues and their gap. On an empty deck everything is greyed; on the low
+  sets the next one. The block is as wide as the deck with more hot cues needs it (`block`); without any there is no
+  block and the waves start right after the two buttons. 8px around and 5px between: a button is as high as two hot cues and their gap. On an empty deck everything is greyed; on the low
   empty deck B the two buttons take the whole width. Play is filled green while the deck plays.
 -->
 <script lang="ts">
@@ -16,7 +16,7 @@
   let letter = $derived(id.toUpperCase());
   let track = $derived(deck.state.track);
   let playing = $derived(deck.state.playing);
-  /** The empty deck B is low and has no place for hot cues; an empty deck A keeps its places, greyed. */
+  /** The empty deck B is low and has no place for hot cues. */
   let low = $derived(!track && id === 'b');
 
   const isPressKey = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
@@ -58,7 +58,7 @@
       {/if}
     </button>
   </div>
-  {#if !low}<HotCues {deck} {block} />{/if}
+  {#if !low && block > 0}<HotCues {deck} {block} />{/if}
 </div>
 
 <style>

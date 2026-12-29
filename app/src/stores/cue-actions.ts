@@ -21,11 +21,16 @@ import {
 
 /** Set hot cue `slot` (or the first free slot) at the playhead; false when the slot or every slot is taken. */
 export function addHotCueAtPlayhead(slot: number | null = null, deck: PlayheadDeck = masterPlayhead): boolean {
+  return deck.state.track ? addHotCueAt(deck.currentPositionMs(), slot, deck) : false;
+}
+
+/** Sets a hot cue at `timeMs` of the deck's track, on the grid when Q is on. False when there is no room for it. */
+export function addHotCueAt(timeMs: number, slot: number | null = null, deck: PlayheadDeck = masterPlayhead): boolean {
   const track = deck.state.track;
   if (!track) return false;
   let added = false;
   editCues(track.id, (cues) => {
-    const result = withHotCue(cues, quantizeMs(track.beats ?? [], deck.currentPositionMs()), slot);
+    const result = withHotCue(cues, quantizeMs(track.beats ?? [], timeMs), slot);
     added = result !== null;
     return result ? result.cues : cues;
   });
@@ -38,9 +43,14 @@ export function moveHotCue(trackId: number, key: string, timeMs: number): void {
 }
 
 export function addMemoryCueAtPlayhead(deck: PlayheadDeck = masterPlayhead): void {
+  if (deck.state.track) addMemoryCueAt(deck.currentPositionMs(), deck);
+}
+
+/** Sets a memory cue at `timeMs` of the deck's track, on the grid when Q is on. */
+export function addMemoryCueAt(timeMs: number, deck: PlayheadDeck = masterPlayhead): void {
   const track = deck.state.track;
   if (!track) return;
-  editCues(track.id, (cues) => withMemoryCue(cues, quantizeMs(track.beats ?? [], deck.currentPositionMs())).cues);
+  editCues(track.id, (cues) => withMemoryCue(cues, quantizeMs(track.beats ?? [], timeMs)).cues);
 }
 
 /** A hot cue pad: an empty slot is set at the playhead, a set one jumps there and plays. */

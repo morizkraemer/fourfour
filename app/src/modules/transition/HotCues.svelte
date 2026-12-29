@@ -3,7 +3,8 @@
   that sets the next one at the playhead (gone when all eight are set). Up to four hot cues stand in one column over the
   whole width, with their names if that is two columns wide; "+" is the next cell and, once the four are set, slim
   beside the column. From the fifth on they stand in two, A to D and E to H, each letter in its own place and "+" in
-  the place of the next free one. Without a hot cue on either deck "+" stands alone and slim.
+  the place of the next free one. A deck without a hot cue shows no "+": the first one is set with its key or with a
+  right-click on the wave.
   Press jumps and plays, right-click renames, recolours or deletes, Alt-click deletes.
 -->
 <script lang="ts">
@@ -75,7 +76,7 @@
       {@attach nativeListener('click', (e: MouseEvent) => e.detail === 0 && press(chip, e.altKey))}
       {@attach nativeListener('contextmenu', (e: MouseEvent) => openEditor(e, chip))}><b>{padFace(chip.letter, true, altKey.held)}</b><span class="ff-hcues__time">{chip.time}</span>{#if named && chip.name}<span class="ff-hcues__name">{chip.name}</span>{/if}</button>
   {/each}
-  {#if freeSlot !== null}
+  {#if freeSlot !== null && chips.length}
     <button
       type="button"
       class="ff-hcues__add"

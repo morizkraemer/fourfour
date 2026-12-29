@@ -1,5 +1,5 @@
 <!--
-  DeckHotswap.svelte - The hotswap button of a deck, at the right end of its line before the tools (white while it is on).
+  DeckHotswap.svelte - The hotswap button of a deck, directly right of its letter (white while it is on).
 -->
 <script lang="ts">
   import { IconToggle } from '$ds';
@@ -27,6 +27,6 @@
     flex: none;
     display: inline-flex;
     align-items: center;
-    padding: 0 var(--ff-space-2) 0 var(--ff-space-4);
+    margin: 0 -2px 0 -4px;
   }
 </style>

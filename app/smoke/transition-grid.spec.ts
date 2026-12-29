@@ -237,7 +237,7 @@ test('the grid and track BPM commands work on the Master deck, whichever that is
   await run('Halve track BPM');
   await expect(field(page, 'a')).toHaveValue('63.00');
   await expect(field(page, 'b')).toHaveValue('132.00');
-  await deckOf(page, 'b').getByRole('button', { name: 'MASTER', exact: true }).click();
+  await deckOf(page, 'b').getByRole('button', { name: 'Master', exact: true }).click();
   await run('Halve track BPM');
   await expect(field(page, 'b')).toHaveValue('66.00');
   await expect(field(page, 'a')).toHaveValue('63.00');

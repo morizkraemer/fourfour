@@ -1,9 +1,10 @@
 <!--
-  DeckTitle.svelte - Who a deck is, at the start of its line: letter, title, artist and, on deck B, eject.
+  DeckTitle.svelte - Who a deck is, at the start of its line: letter, hotswap, title, artist and, on deck B, eject.
   While a track is dragged over the deck it says what a drop does.
 -->
 <script lang="ts">
   import { Icon } from '$ds';
+  import DeckHotswap from './DeckHotswap.svelte';
   import { ejectDeck, type Deck } from '../../stores/decks.svelte.ts';
 
   let { deck, over = false }: { deck: Deck; over?: boolean } = $props();
@@ -15,6 +16,7 @@
 
 <div class="ff-dtitle" class:ff-dtitle--empty={!track} class:ff-dtitle--over={over}>
   <span class="ff-dtitle__letter">{letter}</span>
+  <DeckHotswap {deck} />
   <span class="ff-dtitle__name" title={track?.title}>{track ? track.title : over ? 'Release to load' : 'Drop a track'}</span>
   {#if track}
     <span class="ff-dtitle__artist" title={over ? undefined : track.artist}>{over ? 'Release to replace' : track.artist}</span>
@@ -66,7 +68,7 @@
     font-weight: 500;
   }
   .ff-dtitle--empty .ff-dtitle__name {
-    margin-left: var(--ff-space-4);
+    margin-left: var(--ff-space-2);
     color: var(--ff-muted);
     font-weight: 400;
   }
@@ -86,7 +88,7 @@
     flex-shrink: 0;
   }
   /* Beside the grid tools in a small window there is room for one of them: the title. */
-  @container (max-width: 220px) {
+  @container (max-width: 250px) {
     .ff-dtitle:not(.ff-dtitle--over) .ff-dtitle__artist {
       display: none;
     }

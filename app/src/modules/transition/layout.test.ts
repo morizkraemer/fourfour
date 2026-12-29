@@ -3,7 +3,7 @@ import { cueBlockWidth, shownBlock, sideWidth, type ShownBlock } from './layout.
 
 describe('the hot cue block', () => {
   it('is the slim "+" without hot cues, one column up to four and two from the fifth on', () => {
-    expect([0, 1, 3, 4, 5, 8].map(cueBlockWidth)).toEqual([20, 63, 63, 88, 131, 131]);
+    expect([0, 1, 3, 4, 5, 8].map(cueBlockWidth)).toEqual([0, 63, 63, 88, 131, 131]);
   });
 
   it('keeps four hot cues in one column: only the slim "+" is added beside it', () => {
@@ -12,7 +12,7 @@ describe('the hot cue block', () => {
   });
 
   it('puts the waves behind it', () => {
-    expect([0, 3, 4, 5].map((count) => sideWidth(cueBlockWidth(count)))).toEqual([91, 134, 159, 202]);
+    expect([0, 3, 4, 5].map((count) => sideWidth(cueBlockWidth(count)))).toEqual([63, 134, 159, 202]);
   });
 });
 

@@ -42,8 +42,8 @@ test('one deck: deck B is low, says so and offers only hotswap; its lane runs on
   expect((await deckOf(page, 'a').boundingBox())!.height).toBe(116);
   await expect(play(page, 'b')).toBeDisabled();
   await expect(b.locator('.ff-dside__cue')).toBeDisabled();
-  await expect(toggle(page, 'b', 'MASTER')).toBeDisabled();
-  await expect(toggle(page, 'b', 'SYNC')).toBeDisabled();
+  await expect(toggle(page, 'b', 'Master')).toBeDisabled();
+  await expect(toggle(page, 'b', 'Sync')).toBeDisabled();
   await expect(b.getByRole('button', { name: /^Hotswap/ })).toBeEnabled();
   await expect(b.locator('[data-wave="zoom"] .waveform-display__zoom')).toBeVisible();
   await expect(b.locator('[data-wave-slider]')).toHaveCount(0);
@@ -85,16 +85,16 @@ test('A S K L work the two decks, Space plays the Master', async ({ smoke }) => 
   await page.keyboard.press('k');
   await playing(page, 'b', false);
 
-  await expect(toggle(page, 'a', 'MASTER')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page, 'a', 'Master')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Space');
   await playing(page, 'a', true);
   await playing(page, 'b', false);
   await page.keyboard.press('Space');
   await playing(page, 'a', false);
 
-  await toggle(page, 'b', 'MASTER').click();
-  await expect(toggle(page, 'b', 'MASTER')).toHaveAttribute('aria-pressed', 'true');
-  await expect(toggle(page, 'a', 'MASTER')).toHaveAttribute('aria-pressed', 'false');
+  await toggle(page, 'b', 'Master').click();
+  await expect(toggle(page, 'b', 'Master')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page, 'a', 'Master')).toHaveAttribute('aria-pressed', 'false');
   expect(await last(smoke, 'mixer_set_master')).toMatchObject({ deck: 'b' });
   await page.keyboard.press('Space');
   await playing(page, 'b', true);
@@ -103,15 +103,15 @@ test('A S K L work the two decks, Space plays the Master', async ({ smoke }) => 
 
 test('SYNC is off on the Master, and syncing the Master hands the lead to the other deck', async ({ smoke: { page } }) => {
   await openWithBoth(page);
-  await expect(toggle(page, 'a', 'SYNC')).toHaveAttribute('aria-pressed', 'false');
-  await expect(toggle(page, 'b', 'SYNC')).toHaveAttribute('aria-pressed', 'true');
-  await toggle(page, 'b', 'SYNC').click();
-  await expect(toggle(page, 'b', 'SYNC')).toHaveAttribute('aria-pressed', 'false');
-  await toggle(page, 'b', 'SYNC').click();
-  await toggle(page, 'a', 'SYNC').click();
-  await expect(toggle(page, 'b', 'MASTER')).toHaveAttribute('aria-pressed', 'true');
-  await expect(toggle(page, 'a', 'SYNC')).toHaveAttribute('aria-pressed', 'true');
-  await expect(toggle(page, 'b', 'SYNC')).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle(page, 'a', 'Sync')).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle(page, 'b', 'Sync')).toHaveAttribute('aria-pressed', 'true');
+  await toggle(page, 'b', 'Sync').click();
+  await expect(toggle(page, 'b', 'Sync')).toHaveAttribute('aria-pressed', 'false');
+  await toggle(page, 'b', 'Sync').click();
+  await toggle(page, 'a', 'Sync').click();
+  await expect(toggle(page, 'b', 'Master')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page, 'a', 'Sync')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page, 'b', 'Sync')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a filter knob turns by dragging and F swaps the two filters', async ({ smoke }) => {
@@ -145,7 +145,7 @@ test('Space still plays with a knob focused', async ({ smoke: { page } }) => {
 test('eject empties deck B; closing with two decks shows the Master in the small player, and reopening finds both', async ({ smoke }) => {
   const { page } = smoke;
   await openWithBoth(page);
-  await toggle(page, 'b', 'MASTER').click();
+  await toggle(page, 'b', 'Master').click();
   await page.getByRole('button', { name: 'Small player' }).click();
   await expect(big(page)).toHaveCount(0);
   const strip = page.locator('.ff-player-compact');
@@ -158,7 +158,7 @@ test('eject empties deck B; closing with two decks shows the Master in the small
   await expect(page.getByRole('button', { name: 'Eject deck A' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Eject deck B' }).click();
   await expect(title(page, 'b')).toHaveText('Drop a track');
-  await expect(toggle(page, 'a', 'MASTER')).toHaveAttribute('aria-pressed', 'true');
+  await expect(toggle(page, 'a', 'Master')).toHaveAttribute('aria-pressed', 'true');
   await expect(fader(page)).toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('button', { name: 'Small player' }).click();
   await expect(strip.locator('.ff-player-compact__meta-title')).toHaveText(TRACK_A);
@@ -269,7 +269,7 @@ test('deck A empty beside a loaded deck B keeps its height and places, greyed, a
   await expect(title(page, 'b')).toHaveText(TRACK_B);
   await expect(title(page, 'a')).toHaveText('Drop a track');
   expect((await deckOf(page, 'a').boundingBox())!.height).toBe(116);
-  for (const name of ['Cue deck A', 'Play deck A', 'Add hot cue', 'Add memory cue', 'Grid', 'MASTER', 'SYNC', 'MT'])
+  for (const name of ['Cue deck A', 'Play deck A', 'Add memory cue', 'Grid', 'Master', 'Sync', 'MT'])
     await expect(toggle(page, 'a', name)).toBeDisabled();
   await expect(fader(page)).toHaveAttribute('aria-valuenow', '100');
   const before = await viewportWidth(page, 'b');
