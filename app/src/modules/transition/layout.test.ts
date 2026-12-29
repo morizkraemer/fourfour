@@ -1,40 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { cueCells, cueColumns, shownColumns, sideWidth, type CueColumns, type ShownColumns } from './layout.ts';
+import { cueBlockWidth, shownBlock, sideWidth, type ShownBlock } from './layout.ts';
 
 describe('the hot cue block', () => {
-  it('counts "+" as the next cell until all eight are set', () => {
-    expect([0, 3, 4, 7, 8].map(cueCells)).toEqual([1, 4, 5, 8, 8]);
+  it('is the slim "+" without hot cues, one column up to four and two from the fifth on', () => {
+    expect([0, 1, 3, 4, 5, 8].map(cueBlockWidth)).toEqual([20, 63, 63, 88, 131, 131]);
   });
 
-  it('has no column without hot cues, one up to three and two from four on, where "+" starts the second', () => {
-    expect([0, 1, 3, 4, 5, 8].map(cueColumns)).toEqual([0, 1, 1, 2, 2, 2]);
+  it('keeps four hot cues in one column: only the slim "+" is added beside it', () => {
+    expect(cueBlockWidth(4) - cueBlockWidth(3)).toBe(25);
+    expect(cueBlockWidth(4)).toBeLessThan(cueBlockWidth(5));
   });
 
-  it('leaves only the slim "+" beside the buttons when there is no column', () => {
-    expect([0, 1, 2].map((columns) => sideWidth(columns as CueColumns))).toEqual([91, 134, 202]);
+  it('puts the waves behind it', () => {
+    expect([0, 3, 4, 5].map((count) => sideWidth(cueBlockWidth(count)))).toEqual([91, 134, 159, 202]);
   });
 });
 
-describe('the columns that show', () => {
-  const run = (steps: [needed: CueColumns, tracks: string, hold: boolean][]) => {
-    let last: ShownColumns | null = null;
-    return steps.map(([needed, tracks, hold]) => (last = shownColumns(last, needed, tracks, hold)).columns);
+describe('the block width that shows', () => {
+  const run = (steps: [needed: number, tracks: string, hold: boolean][]) => {
+    let last: ShownBlock | null = null;
+    return steps.map(([needed, tracks, hold]) => (last = shownBlock(last, needed, tracks, hold)).width);
   };
 
-  it('follow the cues when nothing holds them', () => {
-    expect(run([[0, '1/', false], [2, '1/', false], [1, '1/', false], [0, '1/', false]])).toEqual([0, 2, 1, 0]);
+  it('follows the cues when nothing holds it', () => {
+    expect(run([[20, '1/', false], [131, '1/', false], [63, '1/', false], [20, '1/', false]])).toEqual([20, 131, 63, 20]);
   });
 
-  it('keep their width over a change of track during hotswap, and while the new cues are read', () => {
-    expect(run([[2, '1/2', true], [0, '1/3', true], [1, '1/3', true], [0, '1/4', true]])).toEqual([2, 2, 2, 2]);
+  it('keeps its width over a change of track during hotswap, and while the new cues are read', () => {
+    expect(run([[131, '1/2', true], [20, '1/3', true], [63, '1/3', true], [20, '1/4', true]])).toEqual([131, 131, 131, 131]);
   });
 
-  it('narrow at once when a hot cue is deleted during hotswap', () => {
-    expect(run([[2, '1/2', true], [1, '1/2', true], [0, '1/2', true]])).toEqual([2, 1, 0]);
-    expect(run([[2, '1/2', true], [0, '1/3', true], [1, '1/3', true], [0, '1/3', true]])).toEqual([2, 2, 2, 0]);
+  it('narrows at once when a hot cue is deleted during hotswap', () => {
+    expect(run([[131, '1/2', true], [88, '1/2', true], [63, '1/2', true], [20, '1/2', true]])).toEqual([131, 88, 63, 20]);
+    expect(run([[131, '1/2', true], [20, '1/3', true], [63, '1/3', true], [20, '1/3', true]])).toEqual([131, 131, 131, 20]);
   });
 
-  it('give the room back when hotswap is switched off', () => {
-    expect(run([[2, '1/2', true], [0, '1/3', true], [0, '1/3', false]])).toEqual([2, 2, 0]);
+  it('gives the room back when hotswap is switched off', () => {
+    expect(run([[131, '1/2', true], [20, '1/3', true], [20, '1/3', false]])).toEqual([131, 131, 20]);
   });
 });

@@ -1,8 +1,9 @@
 <!--
   HotCues.svelte - The hot cues of one deck that are set, as cells right of CUE and play, and after them "+", the cell
-  that sets the next one at the playhead (gone when all eight are set). Up to four cells stand in one column over the
-  whole width, the cues with their names if that is two columns wide; more stand in two, A to D and E to H, each letter
-  in its own place and "+" in the place of the next free one. Without a hot cue on either deck "+" stands alone and slim.
+  that sets the next one at the playhead (gone when all eight are set). Up to four hot cues stand in one column over the
+  whole width, with their names if that is two columns wide; "+" is the next cell and, once the four are set, slim
+  beside the column. From the fifth on they stand in two, A to D and E to H, each letter in its own place and "+" in
+  the place of the next free one. Without a hot cue on either deck "+" stands alone and slim.
   Press jumps and plays, right-click renames, recolours or deletes, Alt-click deletes.
 -->
 <script lang="ts">
@@ -15,22 +16,26 @@
   import { CUE_PALETTE, cueChip, firstFreeSlot, hotCues, slotLetter, type CueChip } from '../../lib/cues.ts';
   import { padAction, padFace } from '../../lib/padModifier.ts';
   import { deckAction, withKey } from './key-hint.ts';
-  import { CUE_ROWS, cueCells, type CueColumns } from './layout.ts';
+  import { ADD_PX, CUE_ROWS, WIDE_BLOCK_PX } from './layout.ts';
 
-  let { deck, columns }: { deck: Deck; columns: CueColumns } = $props();
+  let { deck, block }: { deck: Deck; block: number } = $props();
 
   let track = $derived(deck.state.track);
   let cues = $derived(cuesOf(track?.id));
   let chips = $derived(hotCues(cues).map(cueChip));
   let freeSlot = $derived(firstFreeSlot(cues));
-  let split = $derived(cueCells(chips.length) > CUE_ROWS);
+  let split = $derived(chips.length > CUE_ROWS);
+  /** A full column of four: "+" has no row left and stands slim beside it. */
+  let full = $derived(chips.length === CUE_ROWS);
   /** One column over the width of two has room for the names. */
-  let named = $derived(columns === 2 && !split);
+  let named = $derived(block >= WIDE_BLOCK_PX && !split);
 
   let editing = $state<{ trackId: number; slot: number; left: number; bottom: number } | null>(null);
   let editingChip = $derived(editing && editing.trackId === track?.id ? (chips.find((chip) => chip.slot === editing?.slot) ?? null) : null);
 
   const placeOf = (slot: number) => (split ? `${((slot - 1) % CUE_ROWS) + 1} / ${slot > CUE_ROWS ? 2 : 1}` : undefined);
+  /** In one column the hot cues keep to it; "+" follows them, or stands at the top of the slim place beside four. */
+  const columnOf = (chip: boolean) => (split ? undefined : chip ? '1' : full ? '2' : '1');
   const keyOf = (slot: number) => deckAction(deck.state.id, `deck.master.hot${slot}`, `deck.other.hot${slot}`);
 
   function press(chip: CueChip, alt: boolean) {
@@ -54,7 +59,7 @@
   }
 </script>
 
-<div class="ff-hcues" class:ff-hcues--split={split} class:ff-hcues--slim={columns === 0} role="group" aria-label="Hot cues of deck {deck.state.id.toUpperCase()}">
+<div class="ff-hcues" class:ff-hcues--split={split} class:ff-hcues--full={full} style:--add="{ADD_PX}px" role="group" aria-label="Hot cues of deck {deck.state.id.toUpperCase()}">
   {#each chips as chip (chip.key)}
     <button
       type="button"
@@ -62,6 +67,7 @@
       class:ff-hcues__cell--remove={altKey.held}
       style:--cue-color={chip.color}
       style:grid-area={placeOf(chip.slot)}
+      style:grid-column={columnOf(true)}
       title={withKey(`${chip.label}: jump and play, right-click to rename, recolour or delete`, keyOf(chip.slot))}
       aria-label="Hot cue {chip.label}"
       data-pad={chip.letter}
@@ -74,6 +80,8 @@
       type="button"
       class="ff-hcues__add"
       style:grid-area={placeOf(freeSlot)}
+      style:grid-column={columnOf(false)}
+      style:grid-row={full ? '1' : undefined}
       title={withKey(`Hot cue ${slotLetter(freeSlot)}: set it at the playhead`, deckAction(deck.state.id, 'cues.hot.add', 'deck.other.hot.add'))}
       aria-label="Add hot cue"
       data-next-pad={slotLetter(freeSlot)}
@@ -109,6 +117,9 @@
   }
   .ff-hcues--split {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ff-hcues--full {
+    grid-template-columns: minmax(0, 1fr) var(--add);
   }
   .ff-hcues__cell {
     display: inline-flex;

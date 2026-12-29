@@ -6,7 +6,8 @@ type Id = 'a' | 'b';
 
 const track = (n: number) => `Smoke Track ${String(n).padStart(2, '0')}`;
 const RED = 'rgb(248, 113, 113)';
-const SIDE = [91, 134, 202];
+/** Width left of the waves: only the slim "+", one column, a full column of four with the slim "+", two columns. */
+const SIDE = [91, 134, 159, 202];
 
 const pads = (page: Page, id: Id) => deckOf(page, id).locator('[data-pad]');
 const padLetters = (page: Page, id: Id) => pads(page, id).evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.pad));
@@ -337,29 +338,31 @@ test('"+" for a hot cue stands with the hot cues: slim and alone without any, th
     expect({ x: newest.x, y: newest.y }, `hot cue ${count} lands where "+" was`).toEqual({ x: where.x, y: where.y });
     if (count === 8) break;
     const add = (await addCue(page, 'a').boundingBox())!;
-    expect({ width: add.width, height: add.height }).toEqual({ width: 63, height: 21 });
-    const column = count >= 4 ? 1 : 0;
-    expect(add.x).toBe(newest.x + (count === 4 ? 68 : 0));
-    expect(add.y - (await box(page, 'a', '.ff-dside__cue')).y).toBe(((count - column * 4) % 4) * 26);
-    expect(await wavesLeft(page, 'a')).toBe(SIDE[count >= 4 ? 2 : 1]);
+    // Four hot cues stay in one column: "+" is slim beside them, and the second column starts with the fifth.
+    expect({ width: add.width, height: add.height }).toEqual({ width: count === 4 ? 20 : 63, height: 21 });
+    const first = (await pads(page, 'a').first().boundingBox())!;
+    expect(new Set(await pads(page, 'a').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x))).size).toBe(count > 4 ? 2 : 1);
+    expect(add.x - first.x).toBe(count >= 4 ? 68 : 0);
+    expect(add.y - (await box(page, 'a', '.ff-dside__cue')).y).toBe((count % 4) * 26);
+    expect(await wavesLeft(page, 'a')).toBe(SIDE[count < 4 ? 1 : count === 4 ? 2 : 3]);
     // Deck B has no hot cue: its "+" fills the room deck A made, so nothing looks left over.
     const other = (await addCue(page, 'b').boundingBox())!;
-    expect(other.width).toBe(count >= 4 ? 131 : 63);
+    expect(other.width).toBe(count < 4 ? 63 : count === 4 ? 88 : 131);
     await expect(deckOf(page, 'b').getByText('No hotcues')).toHaveCount(0);
   }
   await expect(addCue(page, 'a')).toHaveCount(0);
-  expect(await wavesLeft(page, 'b')).toBe(SIDE[2]);
+  expect(await wavesLeft(page, 'b')).toBe(SIDE[3]);
 });
 
 test('deleting hot cues gives the room back at once, also while hotswap is on; only a change of track keeps it', async ({ smoke: { page } }) => {
   await storeCues(page, 6, 0);
   await openWith(page, 5, 0);
   await hotswap(page, 'b').click();
-  expect(await wavesLeft(page, 'a')).toBe(SIDE[2]);
+  expect(await wavesLeft(page, 'a')).toBe(SIDE[3]);
   await rowByTitle(page, track(6)).locator('.ff-trow__cell--title').click();
   await expect(name(page, 'b')).toHaveText(track(6));
   await page.waitForTimeout(400);
-  expect(await wavesLeft(page, 'a')).toBe(SIDE[2]);
+  expect(await wavesLeft(page, 'a')).toBe(SIDE[3]);
 
   for (const [left, columns] of [[4, 2], [3, 1], [2, 1], [1, 1], [0, 0]] as const) {
     await pads(page, 'a').last().click({ modifiers: ['Alt'] });

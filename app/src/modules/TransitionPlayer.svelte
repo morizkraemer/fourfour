@@ -7,7 +7,7 @@
   import DeckWaves from './transition/DeckWaves.svelte';
   import DeckStats from './transition/DeckStats.svelte';
   import MixerRail from './transition/MixerRail.svelte';
-  import { ROW_A, ZOOM_DEFAULT_MS, cueColumns, rowB, shownColumns, sideWidth, type CueColumns, type ShownColumns } from './transition/layout.ts';
+  import { ROW_A, ZOOM_DEFAULT_MS, cueBlockWidth, rowB, shownBlock, sideWidth, type ShownBlock } from './transition/layout.ts';
   import { hotCues } from '../lib/cues.ts';
   import { cuesOf } from '../stores/cues.svelte.ts';
   import { decks, mixer, type DeckId } from '../stores/decks.svelte.ts';
@@ -21,13 +21,13 @@
   /** An empty deck's lane continues the other deck's wave, so it shows and changes that deck's zoom. */
   const zoomOf = (id: DeckId): DeckId => (decks[id].state.track ? id : id === 'a' ? 'b' : 'a');
 
-  let neededColumns = $derived(cueColumns(Math.max(...[decks.a, decks.b].map(({ state }) => hotCues(cuesOf(state.track?.id)).length))) as CueColumns);
-  let shown: ShownColumns | null = null;
-  /** The waves of both decks start behind this many columns of hot cues (see `shownColumns`). */
-  let columns = $derived.by(() => {
+  let neededBlock = $derived(cueBlockWidth(Math.max(...[decks.a, decks.b].map(({ state }) => hotCues(cuesOf(state.track?.id)).length))));
+  let shown: ShownBlock | null = null;
+  /** The waves of both decks start behind a hot cue block of this width (see `shownBlock`). */
+  let block = $derived.by(() => {
     const hold = mixer.hotswap !== null || decks.a.state.loading || decks.b.state.loading;
     const tracks = `${decks.a.state.track?.id ?? ''}/${decks.b.state.track?.id ?? ''}`;
-    return (shown = shownColumns(shown, neededColumns, tracks, hold)).columns;
+    return (shown = shownBlock(shown, neededBlock, tracks, hold)).width;
   });
 
   /** The zoom keys and commands act on the Master deck. */
@@ -39,12 +39,12 @@
   const dropsOn = (id: DeckId) => dnd.kind === 'tracks' && dnd.dropDeck === id;
 </script>
 
-<div class="ff-tp" role="group" aria-label="Big player" style:grid-template-rows="{ROW_A}px {heightB}px" style:--side="{sideWidth(columns)}px">
+<div class="ff-tp" role="group" aria-label="Big player" style:grid-template-rows="{ROW_A}px {heightB}px" style:--side="{sideWidth(block)}px">
   {#each [decks.a, decks.b] as deck (deck.state.id)}
     {@const id = deck.state.id}
     {@const over = dropsOn(id)}
     <div class="ff-tp__deck ff-tp__deck--{id}" class:ff-tp__deck--over={over} role="group" aria-label="Deck {id.toUpperCase()}" data-drop-deck={id}>
-      <DeckSide {deck} {columns} />
+      <DeckSide {deck} {block} />
       <DeckWaves bind:this={waves[id]} {deck} {over} visibleMs={visibleMs[zoomOf(id)]} onVisibleMsChange={(ms) => (visibleMs[zoomOf(id)] = ms)} />
       <DeckStats {deck} />
     </div>

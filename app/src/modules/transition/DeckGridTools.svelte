@@ -101,7 +101,7 @@
     <button type="button" class="ff-tl__c" title="Move the 1 one beat later" aria-label="Shift grid one beat later"
       disabled={!hasBeats} onclick={() => deck.shiftByBeat(1)}>›</button>
   </div>
-  <span class="ff-tl__label ff-dgrid__label"><span class="ff-dgrid__more">Track </span>BPM</span>
+  <span class="ff-tl__label ff-dgrid__label"><span class="ff-dgrid__more">Track&nbsp;</span>BPM</span>
   <input
     class="ff-dgrid__bpm"
     class:ff-dgrid__bpm--invalid={typing?.invalid}

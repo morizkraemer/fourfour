@@ -8,8 +8,9 @@ const LONG_TITLE = 'Afterimage of a Slowly Dissolving Coastline (Extended Night 
 const SHOTS = process.env.SHOTS_DIR;
 /** Longer than the 120 ms a hotswap pick settles. */
 const SETTLED_MS = 400;
-/** Width left of the waves with only the slim "+", and with one and two columns of hot cues. */
-const SIDE = [91, 134, 202];
+/** Width left of the waves: only the slim "+", one column, a full column of four with the slim "+", two columns. */
+const SIDE = [91, 134, 159, 202];
+type Level = 0 | 1 | 2 | 3;
 
 const pads = (page: Page, id: Id) => deckOf(page, id).locator('[data-pad]');
 const addCue = (page: Page, id: Id) => deckOf(page, id).getByRole('button', { name: 'Add hot cue', exact: true });
@@ -49,14 +50,14 @@ async function openWith(page: Page, onA: number, onB: number) {
   await expect(pads(page, 'b')).toHaveCount(onB);
 }
 
-async function expectSide(page: Page, columns: 0 | 1 | 2) {
+async function expectSide(page: Page, columns: Level) {
   await expect.poll(async () => (await box(page, 'a', '.ff-dwaves')).x).toBe(SIDE[columns]);
   const [a, b] = [await box(page, 'a', '[data-wave="zoom"]'), await box(page, 'b', '[data-wave="zoom"]')];
   expect({ x: b.x, width: b.width }).toEqual({ x: a.x, width: a.width });
 }
 
-for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 2], [3, 4, 2], [5, 3, 2], [0, 8, 2], [8, 8, 2]] as const) {
-  test(`${onA} and ${onB} hot cues: ${columns} columns, both waves start at one place`, async ({ smoke: { page } }) => {
+for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 2], [3, 4, 2], [5, 3, 3], [4, 5, 3], [0, 8, 3], [8, 8, 3]] as const) {
+  test(`${onA} and ${onB} hot cues: ${SIDE[columns]} px beside the waves, both waves start at one place`, async ({ smoke: { page } }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openWith(page, onA, onB);
     await expectSide(page, columns);
@@ -67,8 +68,8 @@ for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 2], [3, 4, 2], [
           return { letter: (el as HTMLElement).dataset.pad!, x, y, width, height };
         }),
       );
-      // Four hot cues and "+" are five cells: two columns, like five hot cues.
-      const wide = count >= 4 || columns === 1 ? 63 : 131;
+      // Up to four stand in one column over the width there is, four leave 25 px of it to the slim "+".
+      const wide = count > 4 ? 63 : [20, 63, 88, 131][columns] - (count === 4 ? 25 : 0);
       expect(cells.every((cell) => cell.width === wide && cell.height === 21), JSON.stringify(cells)).toBe(true);
       expect(new Set(cells.map((cell) => cell.x)).size).toBe(count === 0 ? 0 : count > 4 ? 2 : 1);
       for (const cell of cells) expect(cell.y, `${cell.letter} stands in its row`).toBe(cells['ABCDEFGH'.indexOf(cell.letter) % 4].y);
@@ -78,7 +79,7 @@ for (const [onA, onB, columns] of [[0, 0, 0], [3, 0, 1], [0, 4, 2], [3, 4, 2], [
       if (count === 8) await expect(addCue(page, id)).toHaveCount(0);
       else await expect(addCue(page, id)).toBeEnabled();
     }
-    await expect(deckOf(page, 'b').getByText('Drop', { exact: true })).toHaveCount(columns === 2 && onB === 3 ? 1 : 0);
+    await expect(deckOf(page, 'b').getByText('Drop', { exact: true })).toHaveCount(columns === 3 && onB === 3 ? 1 : 0);
     await shot(page, `cues-${onA}-${onB}`);
   });
 }
@@ -166,7 +167,7 @@ for (const [border, before] of [['0 to 1', 0], ['3 to 4', 3]] as const) {
       expect(lefts, 'both decks move together and once').toEqual([[SIDE[from], SIDE[from]], [SIDE[to], SIDE[to]]]);
       expect(resized, 'one frame moves them, painted whole').toEqual([{ stale: 0, blank: 0, headless: 0 }]);
       expect(times.length, 'the deck plays on').toBeGreaterThan(2);
-      await expectSide(page, to as 0 | 1 | 2);
+      await expectSide(page, to as Level);
     }
     expect(await transportCalls(smoke)).toBe(calls);
     await expect(deckOf(page, 'a').getByRole('button', { name: 'Pause deck A' })).toBeVisible();
@@ -180,7 +181,7 @@ test('while hotswap tries tracks the waves only ever make room, and go back when
   await openWith(page, 0, 0);
   await hotswap(page, 'b').click();
   await expectSide(page, 0);
-  for (const [n, cues, columns] of [[6, 5, 2], [7, 0, 2], [8, 2, 2]] as const) {
+  for (const [n, cues, columns] of [[6, 5, 3], [7, 0, 3], [8, 2, 3]] as const) {
     await rowByTitle(page, track(n)).locator('.ff-trow__cell--title').click();
     await page.waitForTimeout(SETTLED_MS);
     await expect(name(page, 'b')).toHaveText(track(n));

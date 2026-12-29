@@ -79,7 +79,7 @@ describe('loading a track onto a deck', () => {
   const menu = (trackIds: number[], isUsbView = false) => buildTrackContextMenuItems({ trackIds, activePlaylist: null, isUsbView });
   const loadLabels = (trackIds: number[], isUsbView = false) =>
     menu(trackIds, isUsbView).flatMap((i) => (i.label?.startsWith('Load to') ? [i.label] : []));
-  const put = (deck: 'a' | 'b', id: number) => (decks[deck].state.track = { id } as PlayerTrack);
+  const put = (deck: 'a' | 'b', id: number) => (decks[deck].state.track = { id, beats: [] } as unknown as PlayerTrack);
 
   beforeEach(() => {
     library.tracks = [row(1), row(2), row(3)];

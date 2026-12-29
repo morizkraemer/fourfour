@@ -1,6 +1,6 @@
 <!--
   DeckSide.svelte - Left of a deck's waves: round CUE over round play, then the block of its hot cues and the "+" that
-  sets the next one. The block is as wide as the deck with more hot cues needs it (`columns`), without any only the slim
+  sets the next one. The block is as wide as the deck with more hot cues needs it (`block`), without any only the slim
   "+" is left. 8px around and 5px between: a button is as high as two hot cues and their gap. On an empty deck everything is greyed; on the low
   empty deck B the two buttons take the whole width. Play is filled green while the deck plays.
 -->
@@ -9,9 +9,8 @@
   import HotCues from './HotCues.svelte';
   import type { Deck } from '../../stores/decks.svelte.ts';
   import { deckAction, withKey } from './key-hint.ts';
-  import type { CueColumns } from './layout.ts';
 
-  let { deck, columns }: { deck: Deck; columns: CueColumns } = $props();
+  let { deck, block }: { deck: Deck; block: number } = $props();
 
   let id = $derived(deck.state.id);
   let letter = $derived(id.toUpperCase());
@@ -59,7 +58,7 @@
       {/if}
     </button>
   </div>
-  {#if !low}<HotCues {deck} {columns} />{/if}
+  {#if !low}<HotCues {deck} {block} />{/if}
 </div>
 
 <style>

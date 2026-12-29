@@ -143,6 +143,7 @@ describe.skipIf(!BINARY)('the deck stores on the real engine', () => {
     await makeTrack(7, 'b', 128, 40, 20);
     tracks[7].path += '.gone';
     await makeTrack(8, 'b', 124, 350, 90);
+    await makeTrack(9, 'b', 124, 40, 90);
   }, 60_000);
 
   afterAll(() => {
@@ -273,6 +274,29 @@ describe.skipIf(!BINARY)('the deck stores on the real engine', () => {
       expect(worst(await apartMs(2_000))).toBeLessThan(2);
     }
     toggleHotswap();
+    waves.a.close();
+    waves.b.close();
+  });
+
+  it('starts a loaded track at its first bar on the bar of the playing deck, right at the start of the file too', async () => {
+    stubPage();
+    const waves = { a: showWave(a), b: showWave(b) };
+    const grids = { a: tracks[1].beats, b: tracks[9].beats };
+    await playOnA(1, 20_000);
+    await wait(500);
+    for (const earlyMs of [10, 60, 140, 600]) {
+      await loadToDeck('b', library.tracks[8]);
+      await wait(50);
+      expect(b.currentPositionMs()).toBeCloseTo(grids.b[0].time_ms);
+      const now = a.currentPositionMs();
+      const bar = grids.a.find((beat) => beat.bar_position === 1 && beat.time_ms > now + 700)!;
+      await wait(bar.time_ms - now - earlyMs);
+      await loadToDeck('b', library.tracks[8], { play: true });
+      const shownMs = await watch(1_000, () => shownApart(waves, grids) * 500);
+      expect(worst(shownMs), shownMs.map(Math.round).join(' ')).toBeLessThan(25);
+      await wait(1_137);
+      expect(worst(await apartMs(2_000))).toBeLessThan(2);
+    }
     waves.a.close();
     waves.b.close();
   });

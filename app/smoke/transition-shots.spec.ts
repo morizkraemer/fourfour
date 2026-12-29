@@ -90,7 +90,7 @@ for (const scale of [1, 2]) {
   test.describe(`${scale}x`, () => {
     test.use({ deviceScaleFactor: scale, viewport: { width: 1440, height: 900 } });
 
-    for (const [onA, onB] of [[0, 0], [3, 0], [4, 3], [5, 3], [8, 8]] as const) {
+    for (const [onA, onB] of [[0, 0], [3, 0], [4, 0], [4, 3], [4, 4], [4, 5], [5, 3], [8, 8]] as const) {
       test(`hot cues ${onA} and ${onB}`, async ({ smoke: { page } }) => {
         await storeCues(page, 3, onA);
         await storeCues(page, 5, onB);
