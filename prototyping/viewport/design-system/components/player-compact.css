@@ -56,6 +56,22 @@
   line-height: 1;
 }
 
+.ff-player-compact__deck--button {
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+}
+
+.ff-player-compact__deck--button:hover {
+  border-color: var(--ff-text);
+  background: var(--ff-text);
+  color: var(--ff-bg);
+}
+
+.ff-player-compact__deck--button:focus-visible {
+  box-shadow: 0 0 0 2px var(--ff-accent);
+}
+
 .ff-player-compact__bpm-key-group {
   display: flex;
   align-items: center;

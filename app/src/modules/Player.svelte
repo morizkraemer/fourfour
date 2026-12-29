@@ -12,7 +12,7 @@
   import { cuesOf } from '../stores/cues.svelte.ts';
   import { cueMarkers } from '../lib/cues.ts';
   import { dnd } from '../stores/dnd.svelte.ts';
-  import { decks, mixer } from '../stores/decks.svelte.ts';
+  import { decks, mixer, setMaster } from '../stores/decks.svelte.ts';
   import { bigPlayerHeight } from './transition/layout.ts';
   import {
     player,
@@ -28,6 +28,9 @@
 
   let cueMarkerList = $derived(cueMarkers(cuesOf(player.track?.id), player.track?.durationMs ?? 0));
   let deckBLoaded = $derived(decks.b.state.track !== null);
+  let otherId = $derived(mixer.master === 'a' ? 'b' : 'a');
+  /** The strip shows the Master deck, so showing the other deck means making that one Master. */
+  let canSwitch = $derived(decks.a.state.track !== null && deckBLoaded);
 </script>
 
 <div
@@ -41,6 +44,8 @@
   <PlayerCompact
     cover={player.cover}
     deckBadge={deckBLoaded ? mixer.master.toUpperCase() : null}
+    deckBadgeTitle={canSwitch ? `Deck ${mixer.master.toUpperCase()}. Click to show deck ${otherId.toUpperCase()} (it becomes the Master deck)` : ''}
+    onDeckBadge={canSwitch ? () => setMaster(otherId) : undefined}
     title={player.track?.title || 'No Track Loaded'}
     artist={player.track?.artist || '—'}
     playing={player.playing}

@@ -3,6 +3,7 @@
   // player: cue + play, track meta, KEY/BPM nudges, times, expand, and a
   // CSS-bar waveform with played overlay / playhead / hot-cue markers.
   // deckBadge ('A' | 'B' | null): the deck's letter on the cover, for when two decks are loaded.
+  // With onDeckBadge the letter is a button (deckBadgeTitle is its tooltip), e.g. to show the other deck.
   import './player-compact.css';
   import Nudge from './Nudge.svelte';
   import { bpmScrub, keyScrub } from '../utils/scrub.js';
@@ -13,6 +14,8 @@
   let {
     cover = '',
     deckBadge = null,
+    deckBadgeTitle = '',
+    onDeckBadge = undefined,
     title,
     artist,
     currentTime,
@@ -67,7 +70,9 @@
     {#if cover}
       <img class="ff-player-compact__cover-image" src={cover} alt="" />
     {/if}
-    {#if deckBadge}
+    {#if deckBadge && onDeckBadge}
+      <button type="button" class="ff-player-compact__deck ff-player-compact__deck--button" title={deckBadgeTitle || `Deck ${deckBadge}`} aria-label={deckBadgeTitle || `Deck ${deckBadge}`} onclick={() => onDeckBadge()}>{deckBadge}</button>
+    {:else if deckBadge}
       <span class="ff-player-compact__deck" title="Deck {deckBadge}">{deckBadge}</span>
     {/if}
   </div>
