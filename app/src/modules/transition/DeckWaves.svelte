@@ -213,7 +213,7 @@
   </div>
   {#if id === 'b'}{@render line()}{/if}
 </div>
-<ContextMenu open={menu.open} x={menu.x} y={menu.y} items={menuItems} onClose={() => (menu = { ...menu, open: false })} />
+{#if menu.open}<ContextMenu open x={menu.x} y={menu.y} items={menuItems} onClose={() => (menu = { ...menu, open: false })} />{/if}
 
 <style>
   .ff-dwaves {
