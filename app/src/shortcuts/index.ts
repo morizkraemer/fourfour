@@ -1,5 +1,5 @@
 import { createShortcutRegistry } from './registry.svelte.ts';
-import { buildAppActions } from './app-actions.ts';
+import { appScopes, buildAppActions } from './app-actions.ts';
 
 function browserStorage() {
   try {
@@ -9,4 +9,4 @@ function browserStorage() {
   }
 }
 
-export const shortcuts = createShortcutRegistry(buildAppActions(), browserStorage());
+export const shortcuts = createShortcutRegistry(buildAppActions(), browserStorage(), appScopes);

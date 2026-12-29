@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildAppActions } from './app-actions.ts';
+import { SCOPE, buildAppActions } from './app-actions.ts';
 import { bindingFromEvent } from './keybinding.ts';
 
 const actions = buildAppActions();
 const cueActions = actions.filter((a) => a.group === 'Cues');
 
 describe('cue shortcuts', () => {
-  it('binds Shift+1 to Shift+8 to hot cues A to H', () => {
+  it('binds Shift+1 to Shift+8 to hot cues A to H beside the small player', () => {
     for (let slot = 1; slot <= 8; slot++) {
       const action = actions.find((a) => a.id === `cues.hot${slot}`);
       expect(action?.defaultBinding).toBe(`Shift+${slot}`);
+      expect(action?.scope).toBe(SCOPE.small);
       expect(action?.label).toContain(`Hot cue ${String.fromCharCode(64 + slot)}`);
     }
   });
@@ -25,10 +26,32 @@ describe('cue shortcuts', () => {
     expect(actions.find((a) => a.id === 'cues.memory.add')?.defaultBinding).toBe('M');
   });
 
-  it('adds a hot cue in the next free pad on Shift+C', () => {
-    const action = actions.find((a) => a.id === 'cues.hot.add');
-    expect(action?.defaultBinding).toBe('Shift+C');
-    expect(bindingFromEvent({ key: 'C', code: 'KeyC', shiftKey: true })).toBe('Shift+C');
+  it('adds a hot cue in the next free pad on N', () => {
+    expect(actions.find((a) => a.id === 'cues.hot.add')?.defaultBinding).toBe('N');
+  });
+
+  it('in the big player a plain key is the Master deck and Shift the other deck', () => {
+    const big = (id: string) => {
+      const action = actions.find((a) => a.id === id);
+      expect(action?.scope, id).toBe(SCOPE.big);
+      return action?.defaultBinding;
+    };
+    expect(actions.find((a) => a.id === 'playback.toggle')?.defaultBinding).toBe('Space');
+    expect(big('deck.other.play')).toBe('Shift+Space');
+    expect(big('deck.other.cue')).toBe('Shift+C');
+    expect(big('deck.other.memory.add')).toBe('Shift+M');
+    expect(big('deck.other.hot.add')).toBe('Shift+N');
+    for (let slot = 1; slot <= 8; slot++) {
+      expect(big(`deck.master.hot${slot}`)).toBe(String(slot));
+      expect(big(`deck.other.hot${slot}`)).toBe(`Shift+${slot}`);
+      expect(big(`deck.master.hot${slot}.delete`)).toBe(`Alt+${slot}`);
+      expect(big(`deck.other.hot${slot}.delete`)).toBe(`Alt+Shift+${slot}`);
+    }
+    expect(bindingFromEvent({ key: ' ', code: 'Space', shiftKey: true })).toBe('Shift+Space');
+  });
+
+  it('binds nothing to Alt+Space, which launchers take', () => {
+    expect(actions.some((a) => a.defaultBinding === 'Alt+Space')).toBe(false);
   });
 
   it('offers set, jump and delete for every pad in the palette', () => {
@@ -58,15 +81,19 @@ describe('cue shortcuts', () => {
     }
   });
 
-  it('gives no two actions the same binding', () => {
-    const bindings = actions.map((a) => a.defaultBinding).filter((b): b is string => b !== null);
-    expect(new Set(bindings).size).toBe(bindings.length);
+  it('gives no two actions that can be active together the same binding', () => {
+    for (const scope of Object.values(SCOPE)) {
+      const bindings = actions.filter((a) => !a.scope || a.scope === scope).map((a) => a.defaultBinding).filter((b): b is string => b !== null);
+      expect(new Set(bindings).size, scope).toBe(bindings.length);
+    }
   });
 
-  it('keeps the plain 1 to 9 keys for favourites', () => {
+  it('keeps the plain 1 to 9 keys for favourites beside the small player', () => {
     for (const action of cueActions) expect(action.defaultBinding ?? '').not.toMatch(/^\d$/);
     for (let slot = 1; slot <= 9; slot++) {
-      expect(actions.find((a) => a.id === `favorites.toggle${slot}`)?.defaultBinding).toBe(String(slot));
+      const action = actions.find((a) => a.id === `favorites.toggle${slot}`);
+      expect(action?.defaultBinding).toBe(String(slot));
+      expect(action?.scope).toBe(SCOPE.small);
     }
   });
 
@@ -74,6 +101,10 @@ describe('cue shortcuts', () => {
     expect(bindingFromEvent({ key: '!', code: 'Digit1', shiftKey: true })).toBe('Shift+1');
     expect(bindingFromEvent({ key: '"', code: 'Digit2', shiftKey: true })).toBe('Shift+2');
     expect(bindingFromEvent({ key: '¡', code: 'Digit1', shiftKey: true, altKey: true })).toBe('Alt+Shift+1');
+    // A German keyboard: Shift+3 types a paragraph sign, Shift+7 a slash, Alt+1 on macOS an inverted exclamation mark.
+    expect(bindingFromEvent({ key: '§', code: 'Digit3', shiftKey: true })).toBe('Shift+3');
+    expect(bindingFromEvent({ key: '/', code: 'Digit7', shiftKey: true })).toBe('Shift+7');
+    expect(bindingFromEvent({ key: '¡', code: 'Digit1', altKey: true })).toBe('Alt+1');
   });
 
   it('is available only with a loaded track', () => {

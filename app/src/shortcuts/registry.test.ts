@@ -61,6 +61,68 @@ describe('defaults and lookup', () => {
   });
 });
 
+describe('scopes', () => {
+  function scoped(storage: StorageLike | null = null) {
+    const calls: string[] = [];
+    const act = (id: string, defaultBinding: string | null, scope?: string): ShortcutAction => ({ id, label: id, group: 'G', defaultBinding, scope, run: () => calls.push(id) });
+    const where = { big: false };
+    const actions = [act('favourite', '1', 'small'), act('hotcue', '1', 'big'), act('other', 'Shift+1', 'big'), act('play', 'Space'), act('spare', null)];
+    const reg = createShortcutRegistry(actions, storage, { small: () => !where.big, big: () => where.big });
+    return { reg, calls, where };
+  }
+  const one = () => key({ key: '1', code: 'Digit1' });
+
+  it('runs the action of the scope that is active when two share a binding', () => {
+    const { reg, calls, where } = scoped();
+    reg.dispatch(one(), { typing: false });
+    where.big = true;
+    reg.dispatch(one(), { typing: false });
+    expect(calls).toEqual(['favourite', 'hotcue']);
+    expect(reg.available(reg.byId('favourite')!)).toBe(false);
+  });
+
+  it('lets actions of different scopes take the same binding without a conflict', () => {
+    const { reg } = scoped();
+    expect(reg.conflictFor('hotcue', '1')).toBeNull();
+    expect(reg.rebind('favourite', 'Shift+1')).toEqual({ ok: true });
+    expect(reg.bindingOf('other')).toBe('Shift+1');
+  });
+
+  it('still refuses a binding of the same scope', () => {
+    const { reg } = scoped();
+    const result = reg.rebind('hotcue', 'Shift+1');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.conflict.id).toBe('other');
+  });
+
+  it('an action without a scope conflicts with every scope, and Replace frees the key in all of them', () => {
+    const { reg, calls, where } = scoped();
+    const result = reg.rebind('play', '1');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.conflicts.map((c) => c.id)).toEqual(['favourite', 'hotcue']);
+      expect(result.message).toContain('“favourite” and “hotcue”');
+    }
+    expect(reg.rebind('favourite', 'Space').ok).toBe(false);
+    expect(reg.rebind('play', '1', { replace: true })).toEqual({ ok: true });
+    expect([reg.bindingOf('favourite'), reg.bindingOf('hotcue')]).toEqual([null, null]);
+    where.big = true;
+    reg.dispatch(one(), { typing: false });
+    expect(calls).toEqual(['play']);
+  });
+
+  it('a saved binding wins over a default it meets, but not over one of another scope', () => {
+    const storage = memoryStorage({ [SHORTCUT_STORAGE_KEY]: JSON.stringify({ spare: 'Space', favourite: 'Shift+1' }) });
+    const { reg } = scoped(storage);
+    expect(reg.bindingOf('spare')).toBe('Space');
+    expect(reg.bindingOf('play')).toBeNull();
+    expect(reg.bindingOf('favourite')).toBe('Shift+1');
+    expect(reg.bindingOf('other')).toBe('Shift+1');
+    reg.reset('play');
+    expect(reg.bindingOf('play')).toBe('Space');
+  });
+});
+
 describe('rebinding', () => {
   it('rebinds and dispatches the new key, not the old one', () => {
     const { actions, calls } = fixture();

@@ -37,7 +37,7 @@ import {
   closeGridRows,
   closeTrackModes,
 } from '../stores/player.svelte.ts';
-import { decks, swapFilters, toggleHotswap } from '../stores/decks.svelte.ts';
+import { decks, mixer, swapFilters, toggleHotswap, type Deck } from '../stores/decks.svelte.ts';
 import { tempo, setKeyShift, setKeyLock, resetTempo } from '../stores/tempo.svelte.ts';
 import { zoomWaveIn, zoomWaveOut, zoomWaveToFit } from '../stores/wave-zoom.ts';
 import { selectedTrack } from '../stores/selection.svelte.ts';
@@ -68,7 +68,7 @@ import {
 } from '../stores/track-edits.svelte.ts';
 import { announce } from '../stores/announce.svelte.ts';
 import { focusRegion } from './focus-regions.ts';
-import type { ShortcutAction } from './registry.svelte.ts';
+import type { ScopeChecks, ShortcutAction } from './registry.svelte.ts';
 
 const GROUP = {
   general: 'General',
@@ -77,7 +77,25 @@ const GROUP = {
   view: 'View',
   cues: 'Cues',
   favorites: 'Favorites',
+  big: 'Big player',
 } as const;
+
+/**
+ * The two players never show together, so a key can mean one thing in each: digits are favourites beside the small
+ * player and hot cues in the big one.
+ */
+export const SCOPE = { small: 'small', big: 'big' } as const;
+
+export const SCOPE_LABEL: Record<string, string> = { [SCOPE.small]: 'Small player', [SCOPE.big]: 'Big player' };
+
+export const appScopes: ScopeChecks = {
+  [SCOPE.small]: () => !player.expanded,
+  [SCOPE.big]: () => player.expanded,
+};
+
+/** The deck that is not Master: in the big player Shift reaches it. */
+const otherDeck = (): Deck => decks[mixer.master === 'a' ? 'b' : 'a'];
+const masterOrOther = (other: boolean): Deck => (other ? otherDeck() : decks[mixer.master]);
 
 function dismissibleLayerOpen(): boolean {
   return !library.showAnalysisPrompt && (ui.settingsOpen || ui.searchText.trim() !== '' || player.expanded);
@@ -114,6 +132,7 @@ const favoriteActions: ShortcutAction[] = Array.from({ length: FAVORITE_SLOTS },
     label: `Toggle favorite ${slot} on selection`,
     group: GROUP.favorites,
     defaultBinding: String(slot),
+    scope: SCOPE.small,
     palette: false,
     when: () => selectionCount() > 0,
     run: () => void toggleFavoriteSlot(slot, [...selection.ids]),
@@ -143,6 +162,7 @@ const hotCueActions: ShortcutAction[] = Array.from({ length: HOT_CUE_SLOTS }, (_
       label: `Hot cue ${letter}: set at playhead or jump`,
       group: GROUP.cues,
       defaultBinding: `Shift+${slot}`,
+      scope: SCOPE.small,
       palette: false,
       when: () => player.track != null,
       run: () => void triggerHotCue(slot),
@@ -152,6 +172,7 @@ const hotCueActions: ShortcutAction[] = Array.from({ length: HOT_CUE_SLOTS }, (_
       label: `Delete hot cue ${letter}`,
       group: GROUP.cues,
       defaultBinding: `Alt+Shift+${slot}`,
+      scope: SCOPE.small,
       keywords: ['remove', 'clear', 'hot cue', 'cue'],
       when: () => hotCueIn(cuesOf(player.track?.id), slot) !== undefined,
       run: () => deleteHotCue(slot),
@@ -177,7 +198,81 @@ const hotCueActions: ShortcutAction[] = Array.from({ length: HOT_CUE_SLOTS }, (_
   ];
 }).flat();
 
-/** Two-deck keys: only while the big player shows both decks, so the small player gains no plain-letter keys. */
+/**
+ * The big player's rule: a plain key is the Master deck, with Shift it is the other deck. Space, C, M and N are the
+ * Master's in both players, so only their Shift partners are here; the digits are hot cues only in the big player.
+ */
+const otherDeckActions: ShortcutAction[] = (
+  [
+  {
+    id: 'deck.other.play',
+    label: 'Other deck: play / pause',
+    keywords: ['start', 'stop', 'transport', 'second deck'],
+    defaultBinding: 'Shift+Space',
+    run: () => void otherDeck().togglePlay(),
+  },
+  {
+    id: 'deck.other.cue',
+    label: 'Other deck: cue',
+    keywords: ['return', 'cue point', 'set', 'second deck'],
+    defaultBinding: 'Shift+C',
+    run: () => void otherDeck().cueTap(),
+  },
+  {
+    id: 'deck.other.memory.add',
+    label: 'Other deck: add memory cue at playhead',
+    keywords: ['marker', 'cue', 'locator', 'add', 'second deck'],
+    defaultBinding: 'Shift+M',
+    run: () => addMemoryCueAtPlayhead(otherDeck()),
+  },
+  {
+    id: 'deck.other.hot.add',
+    label: 'Other deck: add hot cue at playhead (next free pad)',
+    keywords: ['new', 'hot cue', 'cue', 'pad', 'set', 'second deck'],
+    defaultBinding: 'Shift+N',
+    palette: false,
+    when: () => firstFreeSlot(cuesOf(otherDeck().state.track?.id)) !== null,
+    run: () => void addHotCueAtPlayhead(null, otherDeck()),
+  },
+  ] satisfies Omit<ShortcutAction, 'group'>[] as Omit<ShortcutAction, 'group'>[]
+).map((action) => {
+  const loaded = () => otherDeck().state.track != null;
+  const when = action.when;
+  return { ...action, group: GROUP.big, scope: SCOPE.big, when: when ? () => loaded() && when() : loaded };
+});
+
+const deckHotCueActions: ShortcutAction[] = [false, true].flatMap((other) =>
+  Array.from({ length: HOT_CUE_SLOTS }, (_, i) => {
+    const slot = i + 1;
+    const letter = slotLetter(slot);
+    const who = other ? 'other' : 'master';
+    const deck = () => masterOrOther(other);
+    return [
+      {
+        id: `deck.${who}.hot${slot}`,
+        label: `${other ? 'Other' : 'Master'} deck: hot cue ${letter}, set at playhead or jump`,
+        group: GROUP.big,
+        scope: SCOPE.big,
+        defaultBinding: `${other ? 'Shift+' : ''}${slot}`,
+        palette: false,
+        when: () => deck().state.track != null,
+        run: () => void triggerHotCue(slot, deck()),
+      },
+      {
+        id: `deck.${who}.hot${slot}.delete`,
+        label: `${other ? 'Other' : 'Master'} deck: delete hot cue ${letter}`,
+        group: GROUP.big,
+        scope: SCOPE.big,
+        defaultBinding: `Alt+${other ? 'Shift+' : ''}${slot}`,
+        keywords: ['remove', 'clear', 'hot cue', 'cue'],
+        when: () => hotCueIn(cuesOf(deck().state.track?.id), slot) !== undefined,
+        run: () => deleteHotCue(slot, deck()),
+      },
+    ];
+  }).flat(),
+);
+
+/** Each deck by its letter, whichever is Master. The small player gains no keys from these. */
 const deckActions: ShortcutAction[] = [
   {
     id: 'deckA.cue',
@@ -221,7 +316,7 @@ const deckActions: ShortcutAction[] = [
     defaultBinding: 'F',
     run: swapFilters,
   },
-].map((action) => ({ ...action, group: GROUP.playback, when: () => player.expanded }));
+].map((action) => ({ ...action, group: GROUP.big, scope: SCOPE.big }));
 
 const playerActions: ShortcutAction[] = [
   {
@@ -517,7 +612,7 @@ export function buildAppActions(): ShortcutAction[] {
       label: 'Add hot cue at playhead (next free pad)',
       keywords: ['new', 'hot cue', 'cue', 'pad', 'set'],
       group: GROUP.cues,
-      defaultBinding: 'Shift+C',
+      defaultBinding: 'N',
       when: () => player.track != null && firstFreeSlot(cuesOf(player.track.id)) !== null,
       run: () => void addHotCueAtPlayhead(),
     },
@@ -535,6 +630,8 @@ export function buildAppActions(): ShortcutAction[] {
     },
     ...hotCueActions,
     ...deckActions,
+    ...otherDeckActions,
+    ...deckHotCueActions,
     ...playerActions,
     {
       id: 'library.search',

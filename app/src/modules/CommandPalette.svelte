@@ -55,7 +55,7 @@
     return {
       actions: [
         ...shortcuts.actions
-          .filter((a) => a.palette !== false && (!a.when || a.when()))
+          .filter((a) => a.palette !== false && shortcuts.available(a))
           .map((a) => ({
             id: a.id,
             label: a.label,

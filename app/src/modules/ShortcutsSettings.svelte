@@ -6,6 +6,7 @@
 <script>
   import { Button, FilterInput, SegmentedControl } from '$ds';
   import { shortcuts } from '../shortcuts/index.ts';
+  import { SCOPE_LABEL } from '../shortcuts/app-actions.ts';
   import { bindingFromEvent, formatBinding } from '../shortcuts/keybinding.ts';
 
   let capturingId = $state(null);
@@ -94,6 +95,7 @@
   <SegmentedControl items={groupNames} activeIndex={groupIndex} onChange={(index) => (groupIndex = index)} />
   <p class="ff-shortcuts__note">
     Click a shortcut, then press the new keys. Esc cancels, Backspace clears. F6 and Shift+F6 move focus between regions.
+    The small and the big player never show together, so a key can do one thing in each.
   </p>
 
   <div class="ff-shortcuts__columns">
@@ -104,7 +106,8 @@
           {#each actions as action (action.id)}
             <div class="ff-setting-row ff-shortcuts__row" data-shortcut-id={action.id}>
               <div class="ff-setting-row__texts">
-                <span class="ff-shortcuts__label">{action.label}</span>
+                <span class="ff-shortcuts__label"
+                  >{action.label}{#if action.scope && SCOPE_LABEL[action.scope] !== group}<span class="ff-shortcuts__scope">{SCOPE_LABEL[action.scope]}</span>{/if}</span>
                 {#if conflict?.id === action.id}
                   <span class="ff-shortcuts__conflict" role="alert">{conflict.message}</span>
                 {/if}
@@ -188,6 +191,16 @@
     font-family: var(--ff-font);
     font-size: 12px;
     color: var(--ff-text);
+  }
+
+  .ff-shortcuts__scope {
+    margin-left: var(--ff-space-3);
+    padding: 1px 5px;
+    border: 1px solid var(--ff-border-hi);
+    border-radius: var(--ff-radius-sm);
+    font-size: var(--ff-type-label);
+    color: var(--ff-muted);
+    white-space: nowrap;
   }
 
   .ff-shortcuts__controls {
