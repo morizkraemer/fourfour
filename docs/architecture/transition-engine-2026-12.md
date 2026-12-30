@@ -121,6 +121,10 @@ and back). Sync off and on has the one spike explained above.
 | The same three pairs in the first 250 ms | longest run 75, 51, 6 samples (1.6, 1.1, 0.1 ms) | - | no look-ahead, as with the kicks above |
 | Two full-scale decks, then deck B stops | deck A bit-identical to its file after 1.1 s | - | |
 
+Since 2026-12-29 the left side is a cut of the mids instead of the low-pass measured in the negative rows below: two bells
+at 500 Hz and 1.8 kHz, Q 0.85, 0 to -24 dB, linear in dB over the travel. Tested bars: 400 Hz to 2 kHz within 20 % of the
+depth, 100 Hz at most 16 % and 10 kHz at most 10 % of it.
+
 | Knob | Cut-off | At the cut-off | Second octave beyond it | |
 |---|---|---|---|---|
 | -0.10 | 13427 Hz | -3.01 dB | above the audio band | met |
@@ -190,7 +194,7 @@ Ears:
 1. **Two kicks as one.** Two tracks of nearly the same BPM, crossfader in the middle. Listen for a flam or a hollow kick
    at 0 %, +4, -4, +8 and -8 %, then a pair at half or double time (140 and 70). Expect: tight at 0 %; away from it key
    lock smears low kicks by up to 3 ms, so say whether MT off sounds better there.
-2. **Filter.** Sweep both ways, slow and fast. Is the resonance right, are 80 Hz and 8 kHz the right ends, does the middle
+2. **Filter.** Sweep both ways, slow and fast. Is -24 dB of mids the right end on the left, is 8 kHz on the right, does the middle
    feel like off? Then `F`: is 150 ms the right swap?
 3. **Crossfader and limiter.** Two loud tracks, middle position. Is the limiter audible on kicks? (Known: up to 1.5 ms at
    full scale on the hardest pair.) Does the curve dip or bump in the middle?
@@ -211,7 +215,7 @@ Device:
 11. Output at 44.1 kHz and 96 kHz: item 1 again at +5 %.
 12. The small player alone for a few minutes: it must sound and behave as before.
 
-## Merging `swarm/clean-playback`
+## Merging the clean-playback branch
 
 That branch (from `next`, not merged when this was written) changes the same callback for one deck: a sinc converter
 instead of the linear one, a decoder poll of 50 ms and an output that opens once. A trial merge on 2026-12-28 conflicts in

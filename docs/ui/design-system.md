@@ -785,12 +785,12 @@ Each spec is the contract. States listed are exhaustive — if a state isn't her
 ```json
 {
   "id": "filter-knob",
-  "purpose": "One filter per deck: off at 12 o'clock, low-pass to the left, high-pass to the right.",
-  "anatomy": ["ring with a gap and a detent tick at the top", "lit arc from the detent to the pointer", "cap", "LP / HP letters", "cut-off readout above, while dragging"],
+  "purpose": "One filter per deck: off at 12 o'clock, a cut of the mids to the left, high-pass to the right.",
+  "anatomy": ["ring with a gap and a detent tick at the top", "lit arc from the detent to the pointer", "cap", "MID / HP letters", "depth or cut-off readout above, while dragging"],
   "size": "44px wide, 270 degrees of travel",
-  "states": ["off", "low-pass", "high-pass", "hover", "dragging", "focus", "disabled (no track): 32% opacity"],
+  "states": ["off", "mid cut", "high-pass", "hover", "dragging", "focus", "disabled (no track): 32% opacity"],
   "rules": [
-    "Value -1..1; within 0.03 of the middle it rests at exactly 0. The readout is the engine's cut-off (filterCutoffHz).",
+    "Value -1..1; within 0.03 of the middle it rests at exactly 0. The readout is what the engine does (midCutDb, filterCutoffHz).",
     "Drag up/down (200px end to end), Shift fine, double-click or Mod+click off, arrow keys when focused.",
     "A drag never takes the keyboard focus: the arrow keys stay with the track list."
   ]
@@ -830,10 +830,10 @@ Each spec is the contract. States listed are exhaustive — if a state isn't her
 ```json
 {
   "id": "icon-toggle",
-  "purpose": "On/off icon button in line with cue and play (hotswap).",
-  "size": "28px, radius xl, glyph half the size",
+  "purpose": "On/off icon button in the title line of a deck (hotswap).",
+  "size": "32 x 19px, radius sm, 12px glyph",
   "states": ["off", "hover", "on (white)", "focus", "disabled"],
-  "rules": ["A rounded square, so it is not read as a third transport button.", "The tooltip names the action and its key."]
+  "rules": ["The tooltip names the action and its key."]
 }
 ```
 

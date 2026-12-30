@@ -106,8 +106,14 @@ imported cues show names until edited and the edit then wins over the import; pa
   overview, dots on the compact strip.
 - CUE button (`lib/cueButton.ts`, a pure state machine): paused, press sets the cue point at the playhead and plays
   while held, release returns to the cue point and pauses; playing, press returns to the cue point and pauses;
-  pressing play while CUE is held keeps playing. The cue point on load is the first memory cue, else the start. It is
-  not saved (a memory cue is the saved version).
+  pressing play while CUE is held keeps playing. The cue point is not saved (a memory cue is the saved
+  version).
+- A load that names no place puts the playhead and the cue point on the first bar 1 once the music has started
+  (`lib/firstBar.ts`), 0:00 without a grid. Grids reach back to the start of the file, so bars in the silence before the
+  music do not count; after a pickup it is the bar 1 the pickup leads to. A saved memory cue wins as the cue point, the
+  playhead still goes to the first bar. A load that plays goes bar on bar with a deck that plays, with quantize or sync
+  on. When the grid comes after the load, a deck that was not played, moved or cued since goes there, once. The cue point
+  follows grid edits until the user sets another one.
 
 ## Shortcuts
 

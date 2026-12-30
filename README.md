@@ -2,8 +2,8 @@
 
 A lightweight, free and open source DJ library app for the management side of
 rekordbox: scan your music folders, analyze the tracks, organize playlists and
-sync them to a USB stick that plays on Pioneer CDJs. No decks, no performance
-features, no rekordbox needed.
+sync them to a USB stick that plays on Pioneer CDJs. Two synced decks let you try
+out transitions while you prepare a set. No rekordbox needed.
 
 "fourfour" is a working title. Built by two brothers,
 [@merlinkraemer](https://github.com/merlinkraemer) and
@@ -11,12 +11,15 @@ features, no rekordbox needed.
 
 ## Status
 
-Early alpha, macOS first. Builds are unsigned and only shared as drafts.
+Early alpha, macOS first. Builds are unsigned; get them under
+[Releases](https://github.com/morizkraemer/fourfour/releases).
 
 - **Library and player:** folder scan, playlists and folders, waveform player with
   beat grid and hot cues, inspector. Duplicate cleanup, moved-file reconnect and
   playlist export (M3U8, CSV, Traktor NML, rekordbox XML) are on the `rc` branch,
   in the next build.
+- **Transition player:** two decks with beat sync, key lock, a crossfader, one filter
+  knob per deck, hot cues and beat grid tools (`docs/ui/player-strip.md`).
 - **Analysis:** fully local, in Rust (Beat This! ONNX model for beats and
   downbeats, own key model). On 698 Beatport previews, scored on the same tracks
   against Beatport's labels: key 58% exact vs rekordbox 51% on the held-out
