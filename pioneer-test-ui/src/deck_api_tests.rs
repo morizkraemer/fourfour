@@ -28,7 +28,9 @@ fn camel_case(snake: &str) -> String {
 /// Every command in deck_api.rs with the arguments the app has to send. Read from the source, so
 /// the test cannot drift from the functions Tauri calls.
 fn commands() -> Vec<(String, Vec<Argument>)> {
+    // A Windows checkout has CRLF line ends.
     include_str!("deck_api.rs")
+        .replace('\r', "")
         .split("#[tauri::command]")
         .skip(1)
         .map(|item| {
@@ -190,7 +192,7 @@ fn the_tick_fixture_the_app_reads_is_current() {
         std::fs::write(&path, &written).unwrap();
     }
     assert!(
-        std::fs::read_to_string(&path).unwrap() == written,
+        std::fs::read_to_string(&path).unwrap().replace('\r', "") == written,
         "deck-tick.json is out of date, run this test with FF_UPDATE_FIXTURES=1",
     );
 }

@@ -120,8 +120,13 @@ test('the header of the open playlist: its name leads to the other playlists, on
   await expect(header.getByRole('button')).toHaveCount(2);
   if (process.env.FF_SHOT_DIR) await page.screenshot({ path: `${process.env.FF_SHOT_DIR}/organize.png` });
   await header.click({ button: 'right', position: { x: 60, y: 20 } });
-  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  const rename = page.getByRole('menuitem', { name: 'Rename' });
+  await expect(rename).toBeVisible();
+  // The menu listens for keys from the task after it opened, which a scripted Escape can beat.
+  await expect(async () => {
+    if (await rename.isVisible()) await page.keyboard.press('Escape');
+    await expect(rename).toBeHidden({ timeout: 500 });
+  }).toPass();
   await header.getByRole('button', { name: 'Choose another playlist' }).click();
   await expect(header).toContainText('Put tracks into');
   if (process.env.FF_SHOT_DIR) await page.screenshot({ path: `${process.env.FF_SHOT_DIR}/picker.png` });

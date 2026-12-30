@@ -18,7 +18,12 @@ const name = (page: Page, id: Id) => deckOf(page, id).locator('.ff-dtitle__name'
 const box = async (page: Page, id: Id, selector: string) => (await deckOf(page, id).locator(selector).boundingBox())!;
 const wavesLeft = async (page: Page, id: Id) => (await box(page, id, '.ff-dwaves')).x;
 const valueOf = (page: Page, id: Id, field: 'BPM' | 'Key') => deckField(page, id, field).getAttribute('aria-valuetext');
-const colourOf = (button: ReturnType<Page['locator']>) => button.evaluate((el) => getComputedStyle(el).color);
+/** The colour once its fade is over. */
+const colourOf = (button: ReturnType<Page['locator']>) =>
+  button.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((animation) => animation.finished));
+    return getComputedStyle(el).color;
+  });
 
 const storeCues = (page: Page, trackId: number, count: number) =>
   page.evaluate(
